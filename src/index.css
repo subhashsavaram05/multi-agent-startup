@@ -80,6 +80,21 @@
     letter-spacing: -0.028em;
     text-wrap: balance;
   }
+
+  .pdf-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pdf-page-break {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .pdf-keep-with-next {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

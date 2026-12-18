@@ -1,7 +1,5 @@
-import { jsPDF } from "jspdf";
 import { fetchMarkdownReport } from "../api/client";
 import type {
-  CustomerResearchOutput,
   FinancialRiskOutput,
   MarkdownReportKey,
   MarketResearchOutput,
@@ -204,272 +202,23 @@ export function downloadCsvReport(details: StartupDetailsResponse): void {
   triggerDownload(blob, `${slugify(title)}-v${details.startup.currentVersion ?? 1}-metrics.csv`);
 }
 
-export function downloadPdfReport(details: StartupDetailsResponse): void {
-  const report = details.report;
+export async function downloadPdfReport(details: StartupDetailsResponse): Promise<void> {
   const title = details.startup.briefJson?.startupTitle || "Startup Intelligence Report";
   const version = details.startup.currentVersion ?? 1;
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const margin = 48;
-  const contentWidth = pageWidth - margin * 2;
-  let y = 56;
-
-  const ensureSpace = (needed: number) => {
-    if (y + needed > pageHeight - 54) {
-      doc.addPage();
-      y = 54;
+  const response = await fetch(`/api/startup/${encodeURIComponent(details.startup.id)}/pdf`, {
+    method: "GET",
+  });
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    let message = `Failed to export PDF (HTTP ${response.status})`;
+    try {
+      const parsed = JSON.parse(errText) as { error?: string };
+      if (parsed.error) message = parsed.error;
+    } catch {
+      if (errText) message = errText;
     }
-  };
-
-  const addHeading = (text: string) => {
-    ensureSpace(34);
-    y += 10;
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(13);
-    doc.setTextColor(53, 82, 17);
-    doc.text(text, margin, y);
-    y += 16;
-    doc.setDrawColor(207, 224, 184);
-    doc.line(margin, y - 10, pageWidth - margin, y - 10);
-  };
-
-  const addParagraph = (text: string) => {
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(10);
-    doc.setTextColor(30, 41, 59);
-    const lines = doc.splitTextToSize(text, contentWidth) as string[];
-    for (const line of lines) {
-      ensureSpace(14);
-      doc.text(line, margin, y);
-      y += 14;
-    }
-    y += 4;
-  };
-
-  // Title banner
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(18);
-  doc.setTextColor(17, 19, 18);
-  doc.text(`NextGents — ${title}`, margin, y);
-  y += 20;
-
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
-  doc.setTextColor(90, 99, 83);
-  doc.text(
-    `Version ${version}  |  Generated: ${new Date(details.startup.updatedAt).toLocaleString()}  |  Status: ${details.startup.status.toUpperCase()}`,
-    margin,
-    y
-  );
-  y += 18;
-
-  if (!report) {
-    const singleAgent =
-      details.startup.selectedAgent !== "coordinator"
-        ? details.agents.find(
-            (a) => a.agentKey === details.startup.selectedAgent && a.outputJson
-          )
-        : details.agents.find((a) => a.outputJson);
-
-    if (!singleAgent?.outputJson) {
-      addParagraph("Report is not yet available.");
-      doc.save(`${slugify(title)}-v${version}-report.pdf`);
-      return;
-    }
-
-    addHeading(`${singleAgent.agentName} — Focused Report`);
-    addParagraph(`Startup Idea: ${details.startup.idea}`);
-
-    const formatLabel = (key: string) =>
-      key
-        .replace(/([A-Z])/g, " $1")
-        .replace(/_/g, " ")
-        .replace(/^./, (ch) => ch.toUpperCase())
-        .trim();
-
-    const writeValue = (value: unknown, indent = ""): void => {
-      if (value === null || value === undefined || value === "") return;
-      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
-        addParagraph(`${indent}${String(value)}`);
-        return;
-      }
-      if (Array.isArray(value)) {
-        for (const item of value) {
-          if (item && typeof item === "object") {
-            const summary = Object.entries(item as Record<string, unknown>)
-              .filter(([, v]) => v !== null && v !== undefined && v !== "")
-              .map(
-                ([k, v]) =>
-                  `${formatLabel(k)}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v)}`
-              )
-              .join(" | ");
-            if (summary) addParagraph(`${indent}- ${summary}`);
-          } else if (item !== null && item !== undefined) {
-            addParagraph(`${indent}- ${String(item)}`);
-          }
-        }
-        return;
-      }
-      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-        if (!indent) {
-          addHeading(formatLabel(k));
-          writeValue(v, "  ");
-        } else if (v && typeof v === "object" && !Array.isArray(v)) {
-          addParagraph(`${indent}${formatLabel(k)}:`);
-          writeValue(v, `${indent}  `);
-        } else if (Array.isArray(v)) {
-          addParagraph(`${indent}${formatLabel(k)}:`);
-          writeValue(v, `${indent}  `);
-        } else if (v !== null && v !== undefined && v !== "") {
-          addParagraph(`${indent}${formatLabel(k)}: ${String(v)}`);
-        }
-      }
-    };
-
-    writeValue(singleAgent.outputJson);
-    doc.save(`${slugify(title)}-${slugify(singleAgent.agentName)}-v${version}.pdf`);
-    return;
+    throw new Error(message);
   }
-
-  const textSections: Array<[string, string]> = [
-    ["1. Executive Summary", report.executiveSummary],
-    ["2. Startup Idea Overview", report.startupIdeaOverview],
-    ["3. Problem and Proposed Solution", report.problemAndProposedSolution],
-    ["4. Market Research", report.marketResearch],
-    [
-      "5. TAM, SAM, and SOM",
-      `TAM: $${report.tamSamSom.tamUsdMillions}M | SAM: $${report.tamSamSom.samUsdMillions}M | SOM: $${report.tamSamSom.somUsdMillions}M\n${report.tamSamSom.narrative}\nNote: ${report.tamSamSom.confidenceNote}`,
-    ],
-    ["6. Competitor Analysis", report.competitorAnalysis],
-    ["7. Customer Personas", report.customerPersonas],
-    ["8. Customer Pain Points", report.customerPainPoints],
-    ["9. Product and MVP Blueprint", report.productAndMvpBlueprint],
-    ["10. Prototype Concept", report.prototypeConcept],
-    ["11. Technology and Operations Plan", report.technologyAndOperationsPlan],
-    ["12. Sales and Marketing Strategy", report.salesAndMarketingStrategy],
-    ["13. Revenue Model", report.revenueModel],
-    ["14. Financial Analysis", report.financialAnalysis],
-    ["15. Break-Even Analysis", report.breakEvenAnalysis],
-  ];
-
-  for (const [heading, body] of textSections) {
-    addHeading(heading);
-    addParagraph(body);
-  }
-
-  addHeading("16. SWOT Analysis");
-  addParagraph(`Strengths: ${report.swotAnalysis.strengths.join("; ")}`);
-  addParagraph(`Weaknesses: ${report.swotAnalysis.weaknesses.join("; ")}`);
-  addParagraph(`Opportunities: ${report.swotAnalysis.opportunities.join("; ")}`);
-  addParagraph(`Threats: ${report.swotAnalysis.threats.join("; ")}`);
-
-  addHeading("17. Risk Assessment");
-  addParagraph(
-    `Overall Risk Level: ${report.riskAssessment.overallRiskLevel} — ${report.riskAssessment.summary}`
-  );
-  for (const r of report.riskAssessment.topRisks) {
-    addParagraph(
-      `- [${r.category}] ${r.title} (Likelihood ${r.likelihood}/10, Impact ${r.impact}/10): ${r.mitigation}`
-    );
-  }
-
-  addHeading("18. Growth Opportunities");
-  for (const opp of report.growthOpportunities) {
-    addParagraph(`- ${opp}`);
-  }
-
-  addHeading("19. Startup Validation Score");
-  const vs = report.startupValidationScore;
-  addParagraph(`Overall Validation Score: ${vs.overallScore}/100 (${vs.verdictLabel})`);
-  addParagraph(
-    `Market Opportunity: ${vs.criteria.marketOpportunity.score}/100 | Customer Problem: ${vs.criteria.customerProblemStrength.score}/100 | Product Feasibility: ${vs.criteria.productFeasibility.score}/100 | Differentiation: ${vs.criteria.competitiveDifferentiation.score}/100 | Revenue Potential: ${vs.criteria.revenuePotential.score}/100 | Financial Viability: ${vs.criteria.financialViability.score}/100 | Execution Feasibility: ${vs.criteria.executionDifficulty.score}/100`
-  );
-  addParagraph(`Disclaimer: ${vs.disclaimer}`);
-
-  addHeading("20. Final Coordinator Recommendations");
-  addParagraph(report.finalCoordinatorRecommendations.synthesisNarrative);
-  for (const rec of report.finalCoordinatorRecommendations.prioritizedActions) {
-    addParagraph(`${rec.priority}. [${rec.ownerFocus}] ${rec.action} — ${rec.rationale}`);
-  }
-
-  addHeading("21. Step-by-Step Execution Roadmap");
-  for (const step of report.executionRoadmap) {
-    addParagraph(
-      `Step ${step.stepNumber}: ${step.phaseTitle} (${step.timeframe}) — Objectives: ${step.objectives.join("; ")} | Gate: ${step.validationGate}`
-    );
-  }
-
-  // Extended Strategic Sections
-  const market = details.agents.find((a) => a.agentKey === "market_research")?.outputJson as
-    | MarketResearchOutput
-    | undefined;
-  const customer = details.agents.find((a) => a.agentKey === "customer_research")?.outputJson as
-    | CustomerResearchOutput
-    | undefined;
-  const finance = details.agents.find((a) => a.agentKey === "financial_risk")?.outputJson as
-    | FinancialRiskOutput
-    | undefined;
-
-  if (report.competitorGapSummary || market?.competitorGapAnalysis) {
-    addHeading("Appendix A: Competitor Gap Analysis");
-    if (report.competitorGapSummary) addParagraph(report.competitorGapSummary);
-    const gap = market?.competitorGapAnalysis;
-    if (gap) {
-      if (!report.competitorGapSummary) addParagraph(gap.overview);
-      for (const item of gap.marketGaps) {
-        addParagraph(`- Gap: ${item.gapTitle} — ${item.description} (${item.opportunitySizeNote})`);
-      }
-      for (const feat of gap.differentiatingFeatures) {
-        addParagraph(`- [${feat.priority}] ${feat.feature} (solves: ${feat.solvesGap})`);
-      }
-    }
-  }
-
-  if (report.scenarioAnalysisSummary || finance?.detailedScenarioAnalysis) {
-    addHeading("Appendix B: Financial Scenario Analysis");
-    if (report.scenarioAnalysisSummary) addParagraph(report.scenarioAnalysisSummary);
-    const dsa = finance?.detailedScenarioAnalysis;
-    if (dsa) {
-      addParagraph(`Note: ${dsa.methodologyDisclaimer}`);
-      for (const s of [dsa.optimistic, dsa.realistic, dsa.pessimistic]) {
-        addParagraph(
-          `${s.label}: ${s.estimatedCustomers} customers | Rev $${s.monthlyRevenueUsd.toLocaleString()}/mo | Gross Profit $${s.grossProfitMonthlyUsd.toLocaleString()}/mo | OpEx $${s.operatingExpensesMonthlyUsd.toLocaleString()}/mo | Marketing $${s.marketingExpensesMonthlyUsd.toLocaleString()}/mo | Net $${s.netProfitMonthlyUsd.toLocaleString()}/mo | Break-Even: ${s.breakEvenCustomers} customers (${s.breakEvenMonths !== null ? `${s.breakEvenMonths} mo` : "Not reached"})`
-        );
-      }
-      for (const rec of dsa.recommendations) {
-        addParagraph(`- ${rec}`);
-      }
-    }
-  }
-
-  if (report.ideaValidationSummary || customer?.startupIdeaValidation) {
-    addHeading("Appendix C: Startup Idea Validation");
-    if (report.ideaValidationSummary) addParagraph(report.ideaValidationSummary);
-    const val = customer?.startupIdeaValidation;
-    if (val) {
-      addParagraph(`Verdict: ${val.genuineProblemAssessment.verdict} — ${val.genuineProblemAssessment.summary}`);
-      addParagraph(`Evidence Notice: ${val.genuineProblemAssessment.evidenceDisclaimer}`);
-      addParagraph(`Problem-Solution Fit: ${val.problemSolutionFit.fitRating} — ${val.problemSolutionFit.summary}`);
-      for (const g of val.evidenceGaps) {
-        addParagraph(`- Evidence Gap: ${g.gap} — How to gather: ${g.howToGatherEvidence}`);
-      }
-    }
-  }
-
-  if (details.versions && details.versions.length > 0) {
-    addHeading("Appendix D: Version History");
-    for (const v of details.versions) {
-      addParagraph(
-        `v${v.versionNumber} (${new Date(v.createdAt).toLocaleString()}): ${v.changeSummary}${v.validationScore !== null ? ` | Score: ${v.validationScore}/100` : ""} | Regenerated: ${v.affectedAgents.join(", ") || "None"} | Preserved: ${v.preservedAgents.join(", ") || "None"}`
-      );
-    }
-  }
-
-  if (report.limitationsNotice) {
-    addHeading("Methodological Limitations");
-    addParagraph(report.limitationsNotice);
-  }
-
-  doc.save(`${slugify(title)}-v${version}-report.pdf`);
+  const blob = await response.blob();
+  triggerDownload(blob, `${slugify(title)}-v${version}-report.pdf`);
 }

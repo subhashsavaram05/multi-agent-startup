@@ -12,6 +12,7 @@ import { AuthPage, type AuthMode } from "./components/AuthPage";
 import { DashboardWorkspace } from "./components/DashboardWorkspace";
 import { IdeaIntakePage } from "./components/IdeaIntakePage";
 import { LandingAndIntake } from "./components/LandingAndIntake";
+import { PrintableReportView } from "./components/PrintableReportView";
 import { BrandMark, TopBar, type AppView } from "./components/TopBar";
 import type { AuthUser, StartupDetailsResponse, StartupRecord } from "./types/analysis";
 
@@ -38,6 +39,15 @@ function syncBrowserPath(targetView: AppView): void {
 }
 
 export default function App() {
+  const printReportId =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("printReport")
+      : null;
+
+  if (printReportId) {
+    return <PrintableReportView startupId={printReportId} />;
+  }
+
   const [view, setView] = useState<AppView>(getInitialViewFromPath);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 

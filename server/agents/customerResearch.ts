@@ -343,6 +343,7 @@ Target Customer: ${brief.inferredTargetCustomer}
 ${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdate impacted customer and validation sections while preserving unaffected prior decisions.` : ""}`;
 
   const output = await generateStructuredJson({
+    routeKey: "customer_research",
     agentLabel: "Customer Research Agent",
     systemInstruction,
     prompt,

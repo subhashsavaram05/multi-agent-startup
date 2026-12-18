@@ -1,19 +1,15 @@
 import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
-  BarChart2,
   Bot,
-  CheckCircle2,
   ClipboardCheck,
   Download,
   FileSpreadsheet,
   FileText,
   GitCompare,
   History,
-  LayoutDashboard,
-  Layers,
+  Loader2,
   Target,
-  XCircle,
 } from "lucide-react";
 import {
   AGENT_METADATA,
@@ -21,7 +17,6 @@ import {
   type CustomerResearchOutput,
   type FinancialRiskOutput,
   type MarketResearchOutput,
-  type ProductOperationsOutput,
   type StartupDetailsResponse,
 } from "../types/analysis";
 import {
@@ -31,9 +26,7 @@ import {
   downloadServerMarkdown,
 } from "../utils/exportReport";
 import { AgentReportsView } from "./AgentReportsView";
-import { ChartsSuite } from "./ChartsSuite";
 import { FullReportView } from "./FullReportView";
-import { PrototypePreview } from "./PrototypePreview";
 import { RefinementWorkspace } from "./RefinementWorkspace";
 import {
   CompetitorGapReportView,
@@ -42,14 +35,11 @@ import {
 } from "./StrategicReportsView";
 
 type DashboardTab =
-  | "overview"
   | "report"
   | "competitor_gap"
   | "scenarios"
   | "validation"
-  | "charts"
   | "agents"
-  | "prototype"
   | "refine";
 
 interface DashboardWorkspaceProps {
@@ -63,7 +53,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   onBackHome,
   onRefinementStarted,
 }) => {
-  const { startup, agents, report } = details;
+  const { startup, agents } = details;
   const singleAgentKey: AgentKey | null =
     startup.selectedAgent && startup.selectedAgent !== "coordinator"
       ? startup.selectedAgent
@@ -73,21 +63,32 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
     : null;
 
   const [activeTab, setActiveTab] = useState<DashboardTab>(
-    singleAgentKey ? "agents" : "overview"
+    singleAgentKey ? "agents" : "report"
   );
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
-    setActiveTab(singleAgentKey ? "agents" : "overview");
+    setActiveTab(singleAgentKey ? "agents" : "report");
   }, [startup.id, singleAgentKey]);
+
+  const handleExportPdf = async () => {
+    setExportingPdf(true);
+    setPdfError(null);
+    try {
+      await downloadPdfReport(details);
+    } catch (err) {
+      setPdfError(err instanceof Error ? err.message : "Failed to generate PDF report.");
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   const market =
     (agents.find((a) => a.agentKey === "market_research")?.outputJson as MarketResearchOutput) ??
     null;
   const customer =
     (agents.find((a) => a.agentKey === "customer_research")?.outputJson as CustomerResearchOutput) ??
-    null;
-  const product =
-    (agents.find((a) => a.agentKey === "product_operations")?.outputJson as ProductOperationsOutput) ??
     null;
   const finance =
     (agents.find((a) => a.agentKey === "financial_risk")?.outputJson as FinancialRiskOutput) ??
@@ -121,9 +122,6 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         ...(singleAgentKey === "customer_research"
           ? [{ id: "validation" as const, label: "Idea Validation", icon: ClipboardCheck }]
           : []),
-        ...(singleAgentKey === "product_operations" && product
-          ? [{ id: "prototype" as const, label: "Prototype Preview", icon: Layers }]
-          : []),
         {
           id: "refine",
           label: "Refine & Versions",
@@ -132,14 +130,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         },
       ]
     : [
-        { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
-        { id: "report", label: "21-Section Report", icon: FileText },
+        { id: "report", label: "Final Report", icon: FileText },
         { id: "competitor_gap", label: "Competitor Gap", icon: Target },
         { id: "scenarios", label: "Scenario Analysis", icon: GitCompare },
         { id: "validation", label: "Idea Validation", icon: ClipboardCheck },
-        { id: "charts", label: "Charts & Financials", icon: BarChart2 },
-        { id: "agents", label: "5 Specialist Agents", icon: Bot },
-        { id: "prototype", label: "Prototype Preview", icon: Layers },
         {
           id: "refine",
           label: "Refine & Versions",
@@ -147,15 +141,6 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           metaText: `v${currentVersion}`,
         },
       ];
-
-  const riskColor =
-    report?.riskAssessment.overallRiskLevel === "Low"
-      ? "text-[#355211]"
-      : report?.riskAssessment.overallRiskLevel === "Moderate"
-      ? "text-[#4F6F1F]"
-      : report?.riskAssessment.overallRiskLevel === "Elevated"
-      ? "text-amber-700"
-      : "text-rose-700";
 
   return (
     <div className="flex flex-col gap-6 bg-[#F7FAF2] px-6 py-8 sm:px-10 lg:flex-row lg:px-14">
@@ -244,12 +229,22 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => downloadPdfReport(details)}
-                className="flex items-center justify-between rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] px-3 py-2 text-xs font-medium text-[#222B1C] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3]/60 cursor-pointer"
+                disabled={exportingPdf}
+                onClick={() => void handleExportPdf()}
+                className="flex items-center justify-between rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] px-3 py-2 text-xs font-medium text-[#222B1C] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3]/60 disabled:opacity-60 cursor-pointer disabled:cursor-wait"
               >
-                <span>Download PDF Report</span>
-                <FileText className="h-3.5 w-3.5 text-[#4F6F1F]" />
+                <span>{exportingPdf ? "Generating PDF..." : "Download PDF Report"}</span>
+                {exportingPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4F6F1F]" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5 text-[#4F6F1F]" />
+                )}
               </button>
+              {pdfError && (
+                <p role="alert" className="text-[11px] leading-snug text-rose-700">
+                  {pdfError}
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => downloadCsvReport(details)}
@@ -276,168 +271,12 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         {failedAgents.length > 0 && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
             <p className="font-semibold">
-              Partial Analysis Notice ({completedAgents}/{totalAgents} Specialist{" "}
-              {totalAgents === 1 ? "Agent" : "Agents"} Completed)
+              Partial Analysis Notice ({completedAgents}/{totalAgents} Specialist Agents Completed)
             </p>
             <p className="mt-1 text-amber-900">
               {failedAgents.map((a) => `${a.agentName}: ${a.errorMessage || "Failed"}`).join(" · ")}.
               Sections relying on failed agents reflect available evidence without fabricated data.
             </p>
-          </div>
-        )}
-
-        {activeTab === "overview" && (
-          <div className="space-y-6">
-            {/* Top 4 Executive KPI Cards */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5">
-                <p className="text-xs font-medium text-[#5A6353]">Startup Validation Score</p>
-                <div className="mt-2 flex items-baseline gap-2">
-                  <span className="font-mono text-3xl font-bold text-[#4F6F1F] tabular-nums">
-                    {report ? report.startupValidationScore.overallScore : "—"}
-                  </span>
-                  <span className="font-mono text-xs text-[#6E7866]">/ 100</span>
-                </div>
-                <p className="mt-1.5 text-xs font-medium text-[#30392A]">
-                  {report?.startupValidationScore.verdictLabel || "Pending synthesis"}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5">
-                <p className="text-xs font-medium text-[#5A6353]">Serviceable Obtainable Market</p>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#111312] tabular-nums">
-                  {market
-                    ? market.marketSize.som.valueLabel
-                    : report
-                    ? `$${report.tamSamSom.somUsdMillions}M`
-                    : "Unavailable"}
-                </div>
-                <p className="mt-1.5 text-xs text-[#5A6353]">
-                  {market
-                    ? `${market.marketSize.som.classification} · CAGR ${market.growthPotential.cagrEstimatePct}%`
-                    : "Market sizing summary"}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5">
-                <p className="text-xs font-medium text-[#5A6353]">Modeled Initial CapEx & Break-Even</p>
-                <div className="mt-2 font-mono text-2xl font-bold text-[#111312] tabular-nums">
-                  {finance ? `$${finance.initialInvestmentUsd.toLocaleString()}` : "Unavailable"}
-                </div>
-                <p className="mt-1.5 text-xs text-[#5A6353] tabular-nums">
-                  {finance
-                    ? `${finance.breakEvenAnalysis.breakEvenCustomers} customers · LTV:CAC ${finance.unitEconomics.ltvCacRatio}x`
-                    : "Financial model summary"}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5">
-                <p className="text-xs font-medium text-[#5A6353]">Risk Level & Agent Coverage</p>
-                <div className={`mt-2 font-display text-2xl font-bold ${riskColor}`}>
-                  {report?.riskAssessment.overallRiskLevel || "Pending"}
-                </div>
-                <p className="mt-1.5 font-mono text-xs text-[#5A6353] tabular-nums">
-                  {completedAgents} of 5 agents completed
-                </p>
-              </div>
-            </div>
-
-            {/* Executive Summary + Agent Status Matrix */}
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-6 xl:col-span-8">
-                <h2 className="font-display text-base font-bold text-[#111312]">
-                  Coordinator Executive Summary
-                </h2>
-                <p className="mt-3 text-sm leading-relaxed text-[#3F4839]">
-                  {report?.executiveSummary ||
-                    "Executive summary is unavailable for this run."}
-                </p>
-
-                {report && (
-                  <div className="mt-6 grid grid-cols-1 gap-5 border-t border-[#E6EEDC] pt-5 md:grid-cols-2">
-                    <div>
-                      <h3 className="text-xs font-semibold text-[#3B5914]">
-                        Key Opportunities
-                      </h3>
-                      <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#464F40]">
-                        {report.keyOpportunities.map((opp) => (
-                          <li key={opp}>· {opp}</li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div>
-                      <h3 className="text-xs font-semibold text-[#2E3D1C]">
-                        Top Coordinator Recommendations
-                      </h3>
-                      <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#464F40]">
-                        {report.finalCoordinatorRecommendations.prioritizedActions
-                          .slice(0, 4)
-                          .map((rec) => (
-                            <li key={rec.priority}>
-                              · <span className="font-semibold text-[#111312]">{rec.action}</span>
-                            </li>
-                          ))}
-                      </ul>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-6 xl:col-span-4">
-                <h2 className="font-display text-base font-bold text-[#111312]">
-                  Agent Completion Status
-                </h2>
-                <div className="mt-4 divide-y divide-[#E6EEDC]">
-                  {AGENT_METADATA.map((meta) => {
-                    const run = agents.find((a) => a.agentKey === meta.key);
-                    const ok = run?.status === "completed" || run?.status === "preserved";
-                    return (
-                      <div
-                        key={meta.key}
-                        className="flex items-center justify-between py-3 text-xs"
-                      >
-                        <div>
-                          <p className="font-semibold text-[#1C2218]">{meta.name}</p>
-                          <p className="text-[11px] text-[#66705F]">
-                            {run?.attemptCount ? `Pass ${run.attemptCount}` : "Not run"}
-                          </p>
-                        </div>
-                        <span
-                          className={`inline-flex items-center gap-1 font-semibold ${
-                            ok ? "text-[#3B5914]" : "text-rose-700"
-                          }`}
-                        >
-                          {ok ? (
-                            <>
-                              <CheckCircle2 className="h-3.5 w-3.5" />{" "}
-                              {run?.status === "preserved" ? "Preserved" : "Completed"}
-                            </>
-                          ) : (
-                            <>
-                              <XCircle className="h-3.5 w-3.5" /> {run?.status ?? "Failed"}
-                            </>
-                          )}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {report && (
-                  <p className="mt-4 border-t border-[#E6EEDC] pt-3 text-[11px] leading-relaxed text-[#5E6857]">
-                    {report.startupValidationScore.disclaimer}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Key Charts Preview on Executive Overview */}
-            <ChartsSuite
-              report={report}
-              market={market}
-              customer={customer}
-              finance={finance}
-            />
           </div>
         )}
 
@@ -467,15 +306,6 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           />
         )}
 
-        {activeTab === "charts" && (
-          <ChartsSuite
-            report={report}
-            market={market}
-            customer={customer}
-            finance={finance}
-          />
-        )}
-
         {activeTab === "agents" && (
           <AgentReportsView
             agents={agents}
@@ -483,8 +313,6 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
             lockedAgentKey={singleAgentKey ?? undefined}
           />
         )}
-
-        {activeTab === "prototype" && <PrototypePreview product={product} />}
 
         {activeTab === "refine" && (
           <RefinementWorkspace

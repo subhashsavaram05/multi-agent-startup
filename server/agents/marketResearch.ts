@@ -83,6 +83,7 @@ const MARKET_JSON_SCHEMA: Record<string, unknown> = {
           positioning: { type: "string" },
           strengths: { type: "array", items: { type: "string" } },
           weaknesses: { type: "array", items: { type: "string" } },
+          opportunityGap: { type: "string" },
           pricingModel: { type: "string" },
           marketPresenceScore: { type: "number" },
           differentiationScore: { type: "number" },
@@ -97,6 +98,7 @@ const MARKET_JSON_SCHEMA: Record<string, unknown> = {
           "positioning",
           "strengths",
           "weaknesses",
+          "opportunityGap",
           "pricingModel",
           "marketPresenceScore",
           "differentiationScore",
@@ -242,11 +244,11 @@ export async function runMarketResearchAgent(
 Analyze the startup idea thoroughly AND produce a deep Competitor Gap Analysis:
 1. Executive summary (concise 2-4 sentence synthesis of market attractiveness and competitive whitespace)
 2. Industry and market overview
-3. Target market and market size (TAM, SAM, SOM) in USD millions using bottom-up or top-down transparent logic
-4. 4-6 key market trends with 1-10 impact score
+3. Target market and market size (TAM, SAM, SOM) in USD millions using bottom-up or top-down transparent logic (keep each valueLabel concise, e.g. "$950M" or "$45M (3-Yr Target)")
+4. 4-6 key market trends with 1-10 impact score (each trend phrased as one sharp, readable sentence)
 5. Customer demand dynamics (never claim demand is proven without primary evidence)
 6. Market growth potential (CAGR estimate + drivers)
-7. 4-6 realistic competitors covering BOTH Direct and Indirect competitors (or category alternatives/workarounds). For each, include competitorType, productsAndServices, keyFeatures, targetCustomers, strengths, weaknesses, pricingModel, marketPresenceScore (1-100), differentiationScore (1-100), and confidenceNote.
+7. 4-6 realistic competitors covering BOTH Direct and Indirect competitors (or category alternatives/workarounds). For each, include competitorType, productsAndServices, keyFeatures, targetCustomers, strengths, weaknesses, a crisp one-line opportunityGap showing the concrete unmet need this startup can win, pricingModel, marketPresenceScore (1-100), differentiationScore (1-100), and confidenceNote.
 8. competitorGapAnalysis (for the dedicated Competitor Gap Analysis Report):
    - overview of the competitive landscape
    - comparisonMatrix comparing every identified competitor on type, pricing, key features, target customers, primary strength, and primary weakness
@@ -275,6 +277,7 @@ Key Assumptions: ${brief.keyAssumptions.join("; ")}
 ${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdate impacted market and competitor gap sections while preserving unaffected prior decisions.` : ""}`;
 
   const output = await generateStructuredJson({
+    routeKey: "market_research",
     agentLabel: "Market Research Agent",
     systemInstruction,
     prompt,
