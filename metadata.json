@@ -1,6 +1,0 @@
-{
-  "name": "NextGents – AI Startup Intelligence Platform",
-  "description": "Multi-agent startup validation and business intelligence platform powered by five specialist AI agents and a central Coordinator Agent.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

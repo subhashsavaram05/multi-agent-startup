@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
-import { config } from "./server/config.ts";
-import { initDatabase } from "./server/database/db.ts";
+import { config } from "./config.ts";
+import { initDatabase } from "./database/db.ts";
 import {
   AnalyzeStartupRequestSchema,
   RefineStartupRequestSchema,
-} from "./server/schemas/startup.ts";
+} from "./schemas/startup.ts";
 import {
   getMarkdownReport,
   getRecentStartups,
@@ -19,7 +19,7 @@ import {
   removeStartup,
   startStartupAnalysis,
   startStartupRefinement,
-} from "./server/services/analysisService.ts";
+} from "./services/analysisService.ts";
 
 async function createServer() {
   await initDatabase();
@@ -29,6 +29,28 @@ async function createServer() {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "1mb" }));
+
+  // CORS support for separately hosted frontend/backend deployments
+  const allowedOrigins = config.corsOrigin
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  app.use((req, res, next) => {
+    const reqOrigin = req.headers.origin;
+    if (allowedOrigins.includes("*")) {
+      res.setHeader("Access-Control-Allow-Origin", "*");
+    } else if (reqOrigin && allowedOrigins.includes(reqOrigin)) {
+      res.setHeader("Access-Control-Allow-Origin", reqOrigin);
+      res.setHeader("Vary", "Origin");
+    }
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    if (req.method === "OPTIONS") {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   const asyncRoute =
     (handler: (req: express.Request, res: express.Response) => Promise<void>) =>
@@ -253,16 +275,11 @@ async function createServer() {
     })
   );
 
-  // Mount Vite middleware in development or serve built dist/ in production
-  if (config.nodeEnv !== "production") {
-    const { createServer: createViteServer } = await import("vite");
-    const vite = await createViteServer({
-      server: { middlewareMode: true, allowedHosts: true },
-      appType: "spa",
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(process.cwd(), "dist");
+  // Optionally serve built frontend assets in production for single-host deployments
+  if (config.nodeEnv === "production") {
+    const distDir = config.frontendDistDir
+      ? path.resolve(config.frontendDistDir)
+      : path.resolve(process.cwd(), "../frontend/dist");
     if (fs.existsSync(distDir)) {
       app.use(express.static(distDir));
       app.get("*", (_req, res) => {
