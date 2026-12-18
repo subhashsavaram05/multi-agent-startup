@@ -189,9 +189,8 @@ const COORDINATOR_REPORT_JSON_SCHEMA: Record<string, unknown> = {
             required: ["priority", "action", "rationale", "ownerFocus"],
           },
         },
-        thirtyDayChecklist: { type: "array", items: { type: "string" } },
       },
-      required: ["synthesisNarrative", "prioritizedActions", "thirtyDayChecklist"],
+      required: ["synthesisNarrative", "prioritizedActions"],
     },
     executionRoadmap: {
       type: "array",
@@ -509,7 +508,7 @@ export async function runCoordinatorWorkflow(
 Synthesize the specialist agent outputs into ONE cohesive, executive-grade 21-section startup intelligence report.
 CRITICAL INSTRUCTIONS:
 - Do NOT simply copy-paste or concatenate agent text. Cross-reference findings across Market, Customer, Product, Sales & Marketing, and Financial & Risk agents and explain how they connect (e.g., how WTP hypotheses inform CAC/LTV and MVP scope).
-- Populate every single field in the JSON schema specifically for this startup idea. Keep the top 3 prioritizedActions concise (one clear strategic sentence each) and provide 3 concrete, startup-specific next 30-day tasks in thirtyDayChecklist.
+- Populate every single field in the JSON schema specifically for this startup idea.
 - Use exact numerical values from Market Research (tamUsdMillions, samUsdMillions, somUsdMillions) when available.
 - For startupValidationScore: score each of the 7 criteria from 0-100 (for executionDifficulty, higher score = more manageable / favorable execution feasibility, and explain clearly). Set weights summing to 100%. Include a clear disclaimer that the score is not a guarantee of startup success.
 - If any specialist agent failed, explicitly state which perspective is missing or limited in limitationsNotice — NEVER invent replacement data for a failed agent.`;

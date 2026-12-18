@@ -9,7 +9,6 @@ const FINANCIAL_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
     initialInvestmentUsd: { type: "number" },
-    projectedRunwayMonths: { type: "number" },
     startupCosts: {
       type: "array",
       items: {
@@ -196,7 +195,6 @@ const FINANCIAL_JSON_SCHEMA: Record<string, unknown> = {
   },
   required: [
     "initialInvestmentUsd",
-    "projectedRunwayMonths",
     "startupCosts",
     "monthlyOperatingExpenses",
     "revenueStreams",
@@ -286,7 +284,7 @@ export async function runFinancialRiskAgent(
 ): Promise<FinancialRiskOutput> {
   const systemInstruction = `You are the Financial & Risk Agent at NextGents, a startup CFO and Risk Modeling Analyst.
 Build a transparent, mathematically consistent financial model and risk register:
-1. Startup costs itemized (matching initialInvestmentUsd, grouped into 3-5 clear seed budget allocation categories such as Product & Engineering, Validation & Data, Partnerships & GTM, Cloud & Operations) and projectedRunwayMonths (integer months funded by initialInvestmentUsd)
+1. Startup costs itemized (matching initialInvestmentUsd)
 2. Monthly operating expenses separated into Fixed and Variable
 3. Revenue streams & pricing assumptions (ARPU, gross margin %)
 4. Unit economics (CAC, LTV, LTV:CAC ratio, payback months with explicit formula notes)
