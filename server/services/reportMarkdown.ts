@@ -1,3 +1,4 @@
+import { reconcileFinancialCalculations } from "../agents/financialRisk.ts";
 import {
   AGENT_KEYS,
   AGENT_LABELS,
@@ -12,6 +13,10 @@ import {
   type StartupRecord,
   type StartupVersionSummary,
 } from "../schemas/startup.ts";
+import {
+  ensureCompetitorGapAnalysis,
+  ensureStartupIdeaValidation,
+} from "./strategicFallbacks.ts";
 
 function mdCell(value: unknown): string {
   return String(value ?? "—")
@@ -592,9 +597,10 @@ export function buildAgentMarkdownReport(
 }
 
 export function buildCompetitorGapMarkdown(
-  market: MarketResearchOutput,
+  rawMarket: MarketResearchOutput,
   startup: StartupRecord
 ): string {
+  const market = ensureCompetitorGapAnalysis(rawMarket, startup.briefJson);
   const gap = market.competitorGapAnalysis;
   const matrixRows = gap?.comparisonMatrix.length
     ? gap.comparisonMatrix.map(
@@ -692,17 +698,13 @@ export function buildCompetitorGapMarkdown(
 }
 
 export function buildScenarioAnalysisMarkdown(
-  finance: FinancialRiskOutput,
+  rawFinance: FinancialRiskOutput,
   startup: StartupRecord
 ): string {
-  const ds = finance.detailedScenarioAnalysis;
-  if (!ds) {
-    return [
-      reportHeader("Financial Scenario Analysis Report", startup, "Produced by Financial & Risk Agent"),
-      "Detailed monthly scenario breakdown is not present on this earlier analysis run. Run an iterative refinement to generate it.",
-      "",
-    ].join("\n");
-  }
+  const finance = rawFinance.detailedScenarioAnalysis
+    ? rawFinance
+    : reconcileFinancialCalculations(structuredClone(rawFinance));
+  const ds = finance.detailedScenarioAnalysis!;
 
   const list = [ds.optimistic, ds.realistic, ds.pessimistic];
   return [
@@ -763,17 +765,11 @@ export function buildScenarioAnalysisMarkdown(
 }
 
 export function buildIdeaValidationMarkdown(
-  customer: CustomerResearchOutput,
+  rawCustomer: CustomerResearchOutput,
   startup: StartupRecord
 ): string {
-  const val = customer.startupIdeaValidation;
-  if (!val) {
-    return [
-      reportHeader("Startup Idea Validation Report", startup, "Produced by Customer Research Agent"),
-      "Structured idea validation is not present on this earlier analysis run. Run an iterative refinement to generate it.",
-      "",
-    ].join("\n");
-  }
+  const customer = ensureStartupIdeaValidation(rawCustomer, startup.briefJson);
+  const val = customer.startupIdeaValidation!;
 
   return [
     reportHeader("Startup Idea Validation Report", startup, "Produced by Customer Research Agent"),

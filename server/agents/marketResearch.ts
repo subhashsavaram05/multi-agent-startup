@@ -4,6 +4,7 @@ import {
   type StartupBrief,
 } from "../schemas/startup.ts";
 import { generateStructuredJson } from "../services/geminiService.ts";
+import { ensureCompetitorGapAnalysis } from "../services/strategicFallbacks.ts";
 
 const MARKET_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
@@ -295,5 +296,5 @@ ${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdat
     output.marketSize.som.numericUsdMillions = output.marketSize.sam.numericUsdMillions;
   }
 
-  return output;
+  return ensureCompetitorGapAnalysis(output, brief);
 }

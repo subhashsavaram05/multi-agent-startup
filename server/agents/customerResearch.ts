@@ -4,6 +4,7 @@ import {
   type StartupBrief,
 } from "../schemas/startup.ts";
 import { generateStructuredJson } from "../services/geminiService.ts";
+import { ensureStartupIdeaValidation } from "../services/strategicFallbacks.ts";
 
 const CUSTOMER_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
@@ -353,5 +354,5 @@ ${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdat
     timeoutMs,
   });
 
-  return enforceEvidenceHonesty(output);
+  return ensureStartupIdeaValidation(enforceEvidenceHonesty(output), brief);
 }

@@ -39,6 +39,7 @@ import {
   buildScenarioAnalysisMarkdown,
   slugifyFilename,
 } from "./reportMarkdown.ts";
+import { normalizeStrategicAgentOutputs } from "./strategicFallbacks.ts";
 
 export function startStartupAnalysis(request: AnalyzeStartupRequest) {
   const startupId = randomUUID();
@@ -63,7 +64,10 @@ export function startStartupAnalysis(request: AnalyzeStartupRequest) {
 export function getStartupDetails(startupId: string) {
   const startup = getStartupById(startupId);
   if (!startup) return null;
-  const agents = getAgentRunsByStartupId(startupId);
+  const agents = normalizeStrategicAgentOutputs(
+    getAgentRunsByStartupId(startupId),
+    startup.briefJson
+  );
   const report = getFinalReportByStartupId(startupId);
   const versions = listStartupVersions(startupId);
   return { startup, agents, report, versions };
@@ -72,7 +76,7 @@ export function getStartupDetails(startupId: string) {
 export function getStartupAgents(startupId: string) {
   const startup = getStartupById(startupId);
   if (!startup) return null;
-  return getAgentRunsByStartupId(startupId);
+  return normalizeStrategicAgentOutputs(getAgentRunsByStartupId(startupId), startup.briefJson);
 }
 
 export function getStartupReport(startupId: string) {
@@ -99,7 +103,12 @@ export function getStartupVersions(startupId: string) {
 export function getStartupVersion(startupId: string, versionNumber: number) {
   const startup = getStartupById(startupId);
   if (!startup) return null;
-  return getStartupVersionSnapshot(startupId, versionNumber);
+  const snapshot = getStartupVersionSnapshot(startupId, versionNumber);
+  if (!snapshot) return null;
+  return {
+    ...snapshot,
+    agents: normalizeStrategicAgentOutputs(snapshot.agents, snapshot.startup.briefJson),
+  };
 }
 
 export function previewStartupRefinement(startupId: string, request: RefineStartupRequest) {
@@ -224,7 +233,10 @@ export function getMarkdownReport(startupId: string, reportKey: string) {
 
   const slug = slugifyFilename(startup.briefJson?.startupTitle || startup.idea.slice(0, 48));
   const versionSuffix = `v${startup.currentVersion}`;
-  const agents = getAgentRunsByStartupId(startupId);
+  const agents = normalizeStrategicAgentOutputs(
+    getAgentRunsByStartupId(startupId),
+    startup.briefJson
+  );
   const report = getFinalReportByStartupId(startupId);
 
   if ((AGENT_KEYS as readonly string[]).includes(reportKey)) {
