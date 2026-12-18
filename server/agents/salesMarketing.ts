@@ -1,0 +1,151 @@
+import {
+  SalesMarketingOutputSchema,
+  type SalesMarketingOutput,
+  type StartupBrief,
+} from "../schemas/startup.ts";
+import { generateStructuredJson } from "../services/geminiService.ts";
+
+const SALES_MARKETING_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    brandPositioning: { type: "string" },
+    marketingStrategy: { type: "string" },
+    acquisitionStrategy: { type: "string" },
+    salesChannels: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          channel: { type: "string" },
+          role: { type: "string" },
+          expectedEfficiency: { type: "string", enum: ["High", "Medium", "Experimental"] },
+          priority: { type: "integer" },
+        },
+        required: ["channel", "role", "expectedEfficiency", "priority"],
+      },
+    },
+    digitalMarketingPlan: { type: "string" },
+    pricingAndPackaging: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          tierName: { type: "string" },
+          monthlyPriceUsd: { type: "number" },
+          targetBuyer: { type: "string" },
+          includedFeatures: { type: "array", items: { type: "string" } },
+        },
+        required: ["tierName", "monthlyPriceUsd", "targetBuyer", "includedFeatures"],
+      },
+    },
+    retentionStrategy: { type: "string" },
+    launchCampaign: {
+      type: "object",
+      properties: {
+        preLaunch: { type: "string" },
+        launchWeek: { type: "string" },
+        postLaunch: { type: "string" },
+      },
+      required: ["preLaunch", "launchWeek", "postLaunch"],
+    },
+    growthStrategy: { type: "string" },
+    marketingBudgetAssumptions: {
+      type: "object",
+      properties: {
+        monthlyBudgetUsd: { type: "number" },
+        rationale: { type: "string" },
+        allocationBreakdown: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              category: { type: "string" },
+              percentage: { type: "number" },
+              monthlyUsd: { type: "number" },
+            },
+            required: ["category", "percentage", "monthlyUsd"],
+          },
+        },
+      },
+      required: ["monthlyBudgetUsd", "rationale", "allocationBreakdown"],
+    },
+    marketingExperiments: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          experiment: { type: "string" },
+          channel: { type: "string" },
+          hypothesis: { type: "string" },
+          successMetric: { type: "string" },
+        },
+        required: ["experiment", "channel", "hypothesis", "successMetric"],
+      },
+    },
+    promotionalMessages: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          channel: { type: "string" },
+          headline: { type: "string" },
+          bodyCopy: { type: "string" },
+          cta: { type: "string" },
+        },
+        required: ["channel", "headline", "bodyCopy", "cta"],
+      },
+    },
+  },
+  required: [
+    "brandPositioning",
+    "marketingStrategy",
+    "acquisitionStrategy",
+    "salesChannels",
+    "digitalMarketingPlan",
+    "pricingAndPackaging",
+    "retentionStrategy",
+    "launchCampaign",
+    "growthStrategy",
+    "marketingBudgetAssumptions",
+    "marketingExperiments",
+    "promotionalMessages",
+  ],
+};
+
+export async function runSalesMarketingAgent(
+  brief: StartupBrief,
+  rawIdea: string,
+  refinementFeedback?: string
+): Promise<SalesMarketingOutput> {
+  const systemInstruction = `You are the Sales & Marketing Agent at NextGents, a seasoned B2B/B2C Go-To-Market Strategist.
+Create a realistic, actionable sales & marketing plan tailored to the startup's budget and audience:
+1. Brand positioning statement
+2. Overall marketing & customer acquisition strategy
+3. Ranked sales channels (priority 1 to 5)
+4. Digital marketing plan
+5. Pricing & packaging tiers (2-4 realistic tiers in USD/month)
+6. Retention & expansion strategy
+7. 3-phase launch campaign (preLaunch, launchWeek, postLaunch)
+8. Compounding growth strategy
+9. Marketing budget assumptions (monthlyBudgetUsd + allocationBreakdown summing to 100%)
+10. 3-4 practical marketing experiments
+11. 3 ready-to-use promotional messages (e.g., LinkedIn/Search/Email/Landing Hero) with specific headlines, copy, and CTAs.`;
+
+  const prompt = `Startup Title: ${brief.startupTitle}
+Raw User Idea: ${rawIdea}
+Proposed Offering: ${brief.proposedOffering}
+Industry: ${brief.inferredIndustry}
+Geography: ${brief.inferredGeography}
+Target Customer: ${brief.inferredTargetCustomer}
+Budget Constraint Note: ${brief.budgetConstraintNote}
+${refinementFeedback ? `\nCOORDINATOR REFINEMENT REQUEST:\n${refinementFeedback}\nAddress every point requested above.` : ""}`;
+
+  return generateStructuredJson({
+    agentLabel: "Sales & Marketing Agent",
+    systemInstruction,
+    prompt,
+    jsonSchema: SALES_MARKETING_JSON_SCHEMA,
+    zodSchema: SalesMarketingOutputSchema,
+    thinkingLevel: "medium",
+  });
+}

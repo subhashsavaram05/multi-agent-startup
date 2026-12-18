@@ -1,0 +1,284 @@
+import { jsPDF } from "jspdf";
+import type {
+  FinancialRiskOutput,
+  MarketResearchOutput,
+  StartupDetailsResponse,
+} from "../types/analysis";
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "")
+    .slice(0, 48) || "nextgents-analysis";
+}
+
+function triggerDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export function downloadJsonReport(details: StartupDetailsResponse): void {
+  const title = details.startup.briefJson?.startupTitle || "startup-analysis";
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    platform: "NextGents AI Startup Intelligence Platform",
+    startup: details.startup,
+    agents: details.agents,
+    consolidatedReport: details.report,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], {
+    type: "application/json;charset=utf-8",
+  });
+  triggerDownload(blob, `${slugify(title)}-analysis.json`);
+}
+
+function csvEscape(value: unknown): string {
+  const str = String(value ?? "");
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function downloadCsvReport(details: StartupDetailsResponse): void {
+  const title = details.startup.briefJson?.startupTitle || "startup-analysis";
+  const rows: string[][] = [];
+
+  rows.push(["Section", "Metric / Item", "Value", "Notes / Unit"]);
+  rows.push([
+    "Startup",
+    "Title",
+    details.startup.briefJson?.startupTitle || details.startup.idea.slice(0, 60),
+    details.startup.createdAt,
+  ]);
+
+  if (details.report) {
+    const vs = details.report.startupValidationScore;
+    rows.push(["Validation Score", "Overall Score", String(vs.overallScore), vs.verdictLabel]);
+    const criteriaEntries: Array<[string, { score: number; weightPct: number; explanation: string }]> =
+      [
+        ["Market Opportunity", vs.criteria.marketOpportunity],
+        ["Customer Problem Strength", vs.criteria.customerProblemStrength],
+        ["Product Feasibility", vs.criteria.productFeasibility],
+        ["Competitive Differentiation", vs.criteria.competitiveDifferentiation],
+        ["Revenue Potential", vs.criteria.revenuePotential],
+        ["Financial Viability", vs.criteria.financialViability],
+        ["Execution Difficulty", vs.criteria.executionDifficulty],
+      ];
+    for (const [label, c] of criteriaEntries) {
+      rows.push(["Validation Criterion", label, `${c.score}/100 (Weight ${c.weightPct}%)`, c.explanation]);
+    }
+
+    rows.push([
+      "Market Size",
+      "TAM (USD Millions)",
+      String(details.report.tamSamSom.tamUsdMillions),
+      details.report.tamSamSom.confidenceNote,
+    ]);
+    rows.push([
+      "Market Size",
+      "SAM (USD Millions)",
+      String(details.report.tamSamSom.samUsdMillions),
+      "",
+    ]);
+    rows.push([
+      "Market Size",
+      "SOM (USD Millions)",
+      String(details.report.tamSamSom.somUsdMillions),
+      "",
+    ]);
+  }
+
+  const marketAgent = details.agents.find((a) => a.agentKey === "market_research");
+  const market = marketAgent?.outputJson as MarketResearchOutput | undefined;
+  if (market?.competitors) {
+    for (const comp of market.competitors) {
+      rows.push([
+        "Competitor",
+        comp.name,
+        `Presence ${comp.marketPresenceScore}/100 | Differentiation ${comp.differentiationScore}/100`,
+        `${comp.pricingModel} — ${comp.confidenceNote}`,
+      ]);
+    }
+  }
+
+  const finAgent = details.agents.find((a) => a.agentKey === "financial_risk");
+  const finance = finAgent?.outputJson as FinancialRiskOutput | undefined;
+  if (finance) {
+    rows.push(["Financials", "Initial Investment (USD)", String(finance.initialInvestmentUsd), "Modeled assumption"]);
+    rows.push(["Financials", "CAC (USD)", String(finance.unitEconomics.cacUsd), finance.unitEconomics.calculationNotes]);
+    rows.push(["Financials", "LTV (USD)", String(finance.unitEconomics.ltvUsd), `LTV:CAC ${finance.unitEconomics.ltvCacRatio}x`]);
+    rows.push([
+      "Financials",
+      "Break-Even Customers",
+      String(finance.breakEvenAnalysis.breakEvenCustomers),
+      `Est. ${finance.breakEvenAnalysis.breakEvenMonths} months`,
+    ]);
+
+    for (const m of finance.monthlyProjections12M) {
+      rows.push([
+        "12M Projection",
+        `Month ${m.month}`,
+        `Rev $${m.revenueUsd} | Exp $${m.expensesUsd} | Net $${m.netProfitUsd}`,
+        `Customers: ${m.customers} | Cumulative Cashflow: $${m.cumulativeCashflowUsd}`,
+      ]);
+    }
+
+    for (const [scenarioName, s] of Object.entries(finance.scenarios)) {
+      rows.push([
+        "Scenario",
+        scenarioName,
+        `Y1 Rev $${s.year1RevenueUsd} | Y1 Net $${s.year1NetUsd}`,
+        `End Customers: ${s.endMonthCustomers} — ${s.keyAssumptions}`,
+      ]);
+    }
+  }
+
+  const csvContent = rows.map((r) => r.map(csvEscape).join(",")).join("\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  triggerDownload(blob, `${slugify(title)}-metrics.csv`);
+}
+
+export function downloadPdfReport(details: StartupDetailsResponse): void {
+  const report = details.report;
+  const title = details.startup.briefJson?.startupTitle || "Startup Intelligence Report";
+  const doc = new jsPDF({ unit: "pt", format: "a4" });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 48;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 56;
+
+  const ensureSpace = (needed: number) => {
+    if (y + needed > pageHeight - 54) {
+      doc.addPage();
+      y = 54;
+    }
+  };
+
+  const addHeading = (text: string) => {
+    ensureSpace(34);
+    y += 10;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(13);
+    doc.setTextColor(30, 58, 138);
+    doc.text(text, margin, y);
+    y += 16;
+    doc.setDrawColor(203, 213, 225);
+    doc.line(margin, y - 10, pageWidth - margin, y - 10);
+  };
+
+  const addParagraph = (text: string) => {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(30, 41, 59);
+    const lines = doc.splitTextToSize(text, contentWidth) as string[];
+    for (const line of lines) {
+      ensureSpace(14);
+      doc.text(line, margin, y);
+      y += 14;
+    }
+    y += 4;
+  };
+
+  // Title banner
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(18);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`NextGents — ${title}`, margin, y);
+  y += 20;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    `Generated: ${new Date(details.startup.updatedAt).toLocaleString()}  |  Status: ${details.startup.status.toUpperCase()}`,
+    margin,
+    y
+  );
+  y += 18;
+
+  if (!report) {
+    addParagraph("Consolidated report is not yet available.");
+    doc.save(`${slugify(title)}-report.pdf`);
+    return;
+  }
+
+  const textSections: Array<[string, string]> = [
+    ["1. Executive Summary", report.executiveSummary],
+    ["2. Startup Idea Overview", report.startupIdeaOverview],
+    ["3. Problem and Proposed Solution", report.problemAndProposedSolution],
+    ["4. Market Research", report.marketResearch],
+    [
+      "5. TAM, SAM, and SOM",
+      `TAM: $${report.tamSamSom.tamUsdMillions}M | SAM: $${report.tamSamSom.samUsdMillions}M | SOM: $${report.tamSamSom.somUsdMillions}M\n${report.tamSamSom.narrative}\nNote: ${report.tamSamSom.confidenceNote}`,
+    ],
+    ["6. Competitor Analysis", report.competitorAnalysis],
+    ["7. Customer Personas", report.customerPersonas],
+    ["8. Customer Pain Points", report.customerPainPoints],
+    ["9. Product and MVP Blueprint", report.productAndMvpBlueprint],
+    ["10. Prototype Concept", report.prototypeConcept],
+    ["11. Technology and Operations Plan", report.technologyAndOperationsPlan],
+    ["12. Sales and Marketing Strategy", report.salesAndMarketingStrategy],
+    ["13. Revenue Model", report.revenueModel],
+    ["14. Financial Analysis", report.financialAnalysis],
+    ["15. Break-Even Analysis", report.breakEvenAnalysis],
+  ];
+
+  for (const [heading, body] of textSections) {
+    addHeading(heading);
+    addParagraph(body);
+  }
+
+  addHeading("16. SWOT Analysis");
+  addParagraph(`Strengths: ${report.swotAnalysis.strengths.join("; ")}`);
+  addParagraph(`Weaknesses: ${report.swotAnalysis.weaknesses.join("; ")}`);
+  addParagraph(`Opportunities: ${report.swotAnalysis.opportunities.join("; ")}`);
+  addParagraph(`Threats: ${report.swotAnalysis.threats.join("; ")}`);
+
+  addHeading("17. Risk Assessment");
+  addParagraph(`Overall Risk Level: ${report.riskAssessment.overallRiskLevel} — ${report.riskAssessment.summary}`);
+  for (const r of report.riskAssessment.topRisks) {
+    addParagraph(`- [${r.category}] ${r.title} (Likelihood ${r.likelihood}/10, Impact ${r.impact}/10): ${r.mitigation}`);
+  }
+
+  addHeading("18. Growth Opportunities");
+  for (const opp of report.growthOpportunities) {
+    addParagraph(`- ${opp}`);
+  }
+
+  addHeading("19. Startup Validation Score");
+  const vs = report.startupValidationScore;
+  addParagraph(`Overall Validation Score: ${vs.overallScore}/100 (${vs.verdictLabel})`);
+  addParagraph(
+    `Market Opportunity: ${vs.criteria.marketOpportunity.score}/100 | Customer Problem: ${vs.criteria.customerProblemStrength.score}/100 | Product Feasibility: ${vs.criteria.productFeasibility.score}/100 | Differentiation: ${vs.criteria.competitiveDifferentiation.score}/100 | Revenue Potential: ${vs.criteria.revenuePotential.score}/100 | Financial Viability: ${vs.criteria.financialViability.score}/100 | Execution Feasibility: ${vs.criteria.executionDifficulty.score}/100`
+  );
+  addParagraph(`Disclaimer: ${vs.disclaimer}`);
+
+  addHeading("20. Final Coordinator Recommendations");
+  addParagraph(report.finalCoordinatorRecommendations.synthesisNarrative);
+  for (const rec of report.finalCoordinatorRecommendations.prioritizedActions) {
+    addParagraph(`${rec.priority}. [${rec.ownerFocus}] ${rec.action} — ${rec.rationale}`);
+  }
+
+  addHeading("21. Step-by-Step Execution Roadmap");
+  for (const step of report.executionRoadmap) {
+    addParagraph(
+      `Step ${step.stepNumber}: ${step.phaseTitle} (${step.timeframe}) — Objectives: ${step.objectives.join("; ")} | Gate: ${step.validationGate}`
+    );
+  }
+
+  if (report.limitationsNotice) {
+    addHeading("Methodological Limitations");
+    addParagraph(report.limitationsNotice);
+  }
+
+  doc.save(`${slugify(title)}-report.pdf`);
+}
