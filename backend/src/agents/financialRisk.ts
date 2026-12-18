@@ -56,6 +56,7 @@ const FINANCIAL_JSON_SCHEMA: Record<string, unknown> = {
   properties: {
     executiveSummary: { type: "string" },
     initialInvestmentUsd: { type: "number" },
+    projectedRunwayMonths: { type: "number" },
     startupCosts: {
       type: "array",
       items: {
@@ -265,6 +266,7 @@ const FINANCIAL_JSON_SCHEMA: Record<string, unknown> = {
   required: [
     "executiveSummary",
     "initialInvestmentUsd",
+    "projectedRunwayMonths",
     "startupCosts",
     "monthlyOperatingExpenses",
     "revenueStreams",
@@ -369,6 +371,15 @@ function reconcileScenarioItem(
 }
 
 export function reconcileFinancialCalculations(data: FinancialRiskOutput): FinancialRiskOutput {
+  if (
+    data.pricingAssumptions.grossMarginPct > 0 &&
+    data.pricingAssumptions.grossMarginPct <= 1
+  ) {
+    data.pricingAssumptions.grossMarginPct = Number(
+      (data.pricingAssumptions.grossMarginPct * 100).toFixed(1)
+    );
+  }
+
   // Ensure initialInvestmentUsd matches sum of startupCosts if non-empty
   const startupSum = data.startupCosts.reduce((acc, item) => acc + item.amountUsd, 0);
   if (startupSum > 0) {
@@ -579,7 +590,7 @@ export async function runFinancialRiskAgent(
   const systemInstruction = `You are the Financial & Risk Agent at NextGents, a startup CFO and Risk Modeling Analyst.
 Build a transparent, mathematically consistent financial model, risk register, AND a detailed 3-scenario analysis (Optimistic, Realistic, Pessimistic):
 1. executiveSummary (2-4 sentences summarizing capital needs, unit economics, and financial viability across scenarios)
-2. Startup costs itemized (matching initialInvestmentUsd)
+2. Startup costs itemized (matching initialInvestmentUsd, grouped into 3-5 clear seed budget allocation categories such as Product & Engineering, Validation & Data, Partnerships & GTM, Cloud & Operations) and projectedRunwayMonths (integer months funded by initialInvestmentUsd)
 3. Monthly operating expenses separated into Fixed and Variable (keep marketing distinct from core operating expenses)
 4. Revenue streams & pricing assumptions (ARPU, gross margin %)
 5. Unit economics (CAC, LTV, LTV:CAC ratio, payback months with explicit formula notes)
@@ -618,6 +629,7 @@ Budget Constraint Note: ${brief.budgetConstraintNote}
 ${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdate impacted financial and scenario metrics while preserving unaffected prior assumptions.` : ""}`;
 
   const rawResult = await generateStructuredJson({
+    routeKey: "financial_risk",
     agentLabel: "Financial & Risk Agent",
     systemInstruction,
     prompt,

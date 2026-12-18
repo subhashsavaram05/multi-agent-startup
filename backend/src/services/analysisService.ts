@@ -39,6 +39,7 @@ import {
   buildScenarioAnalysisMarkdown,
   slugifyFilename,
 } from "./reportMarkdown.ts";
+import { normalizeStrategicAgentOutputs } from "./strategicFallbacks.ts";
 
 export async function startStartupAnalysis(request: AnalyzeStartupRequest) {
   const startupId = randomUUID();
@@ -63,7 +64,10 @@ export async function startStartupAnalysis(request: AnalyzeStartupRequest) {
 export async function getStartupDetails(startupId: string) {
   const startup = await getStartupById(startupId);
   if (!startup) return null;
-  const agents = await getAgentRunsByStartupId(startupId);
+  const agents = normalizeStrategicAgentOutputs(
+    await getAgentRunsByStartupId(startupId),
+    startup.briefJson
+  );
   const report = await getFinalReportByStartupId(startupId);
   const versions = await listStartupVersions(startupId);
   return { startup, agents, report, versions };
@@ -72,7 +76,10 @@ export async function getStartupDetails(startupId: string) {
 export async function getStartupAgents(startupId: string) {
   const startup = await getStartupById(startupId);
   if (!startup) return null;
-  return getAgentRunsByStartupId(startupId);
+  return normalizeStrategicAgentOutputs(
+    await getAgentRunsByStartupId(startupId),
+    startup.briefJson
+  );
 }
 
 export async function getStartupReport(startupId: string) {
@@ -99,7 +106,12 @@ export async function getStartupVersions(startupId: string) {
 export async function getStartupVersion(startupId: string, versionNumber: number) {
   const startup = await getStartupById(startupId);
   if (!startup) return null;
-  return getStartupVersionSnapshot(startupId, versionNumber);
+  const snapshot = await getStartupVersionSnapshot(startupId, versionNumber);
+  if (!snapshot) return null;
+  return {
+    ...snapshot,
+    agents: normalizeStrategicAgentOutputs(snapshot.agents, snapshot.startup.briefJson),
+  };
 }
 
 export async function previewStartupRefinement(startupId: string, request: RefineStartupRequest) {
@@ -224,7 +236,10 @@ export async function getMarkdownReport(startupId: string, reportKey: string) {
 
   const slug = slugifyFilename(startup.briefJson?.startupTitle || startup.idea.slice(0, 48));
   const versionSuffix = `v${startup.currentVersion}`;
-  const agents = await getAgentRunsByStartupId(startupId);
+  const agents = normalizeStrategicAgentOutputs(
+    await getAgentRunsByStartupId(startupId),
+    startup.briefJson
+  );
   const report = await getFinalReportByStartupId(startupId);
 
   if ((AGENT_KEYS as readonly string[]).includes(reportKey)) {

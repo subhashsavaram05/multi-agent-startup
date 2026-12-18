@@ -20,6 +20,7 @@ import {
   startStartupAnalysis,
   startStartupRefinement,
 } from "./services/analysisService.ts";
+import { generateStartupPdf } from "./services/pdfService.ts";
 
 async function createServer() {
   await initDatabase();
@@ -70,7 +71,9 @@ async function createServer() {
       service: "nextgents-backend",
       database: "postgresql",
       model: config.geminiModel,
-      geminiConfigured: Boolean(config.geminiApiKey),
+      nvidiaModel: config.nvidiaApiKey ? config.nvidiaModel : null,
+      geminiConfigured: config.hasAnyAiKey,
+      configuredKeys: config.geminiKeys.length + (config.nvidiaApiKey ? 1 : 0),
       timestamp: new Date().toISOString(),
     });
   });
@@ -87,10 +90,10 @@ async function createServer() {
   app.post(
     "/api/startup/analyze",
     asyncRoute(async (req, res) => {
-      if (!config.geminiApiKey) {
+      if (!config.hasAnyAiKey) {
         res.status(400).json({
           error:
-            "GEMINI_API_KEY is not configured in server environment variables. Set it in Settings > Secrets to run live multi-agent analysis.",
+            "No AI API keys are configured in server environment variables. Set GEMINI_API_KEY or NVIDIA_API_KEY in .env to run live multi-agent analysis.",
         });
         return;
       }
@@ -189,10 +192,10 @@ async function createServer() {
   app.post(
     "/api/startup/:startupId/refine",
     asyncRoute(async (req, res) => {
-      if (!config.geminiApiKey) {
+      if (!config.hasAnyAiKey) {
         res.status(400).json({
           error:
-            "GEMINI_API_KEY is not configured in server environment variables. Set it in Settings > Secrets to run refinement.",
+            "No AI API keys are configured in server environment variables. Set GEMINI_API_KEY or NVIDIA_API_KEY in .env to run refinement.",
         });
         return;
       }
@@ -272,6 +275,25 @@ async function createServer() {
         return;
       }
       res.json({ deleted: true });
+    })
+  );
+
+  // Render complete HTML-to-PDF report via Playwright Chromium
+  app.get(
+    "/api/startup/:startupId/pdf",
+    asyncRoute(async (req, res) => {
+      try {
+        const { buffer, filename } = await generateStartupPdf(req.params.startupId);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+        res.setHeader("Content-Length", String(buffer.length));
+        res.send(buffer);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to generate PDF report.";
+        const status = message === "Startup analysis not found." ? 404 : 500;
+        console.error("[PDF Export Error]:", message);
+        res.status(status).json({ error: message });
+      }
     })
   );
 

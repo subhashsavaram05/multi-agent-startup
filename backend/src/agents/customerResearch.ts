@@ -4,6 +4,7 @@ import {
   type StartupBrief,
 } from "../schemas/startup.ts";
 import { generateStructuredJson } from "../services/geminiService.ts";
+import { ensureStartupIdeaValidation } from "../services/strategicFallbacks.ts";
 
 const CUSTOMER_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
@@ -343,6 +344,7 @@ Target Customer: ${brief.inferredTargetCustomer}
 ${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdate impacted customer and validation sections while preserving unaffected prior decisions.` : ""}`;
 
   const output = await generateStructuredJson({
+    routeKey: "customer_research",
     agentLabel: "Customer Research Agent",
     systemInstruction,
     prompt,
@@ -352,5 +354,5 @@ ${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdat
     timeoutMs,
   });
 
-  return enforceEvidenceHonesty(output);
+  return ensureStartupIdeaValidation(enforceEvidenceHonesty(output), brief);
 }

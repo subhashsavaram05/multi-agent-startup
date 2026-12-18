@@ -208,8 +208,9 @@ const COORDINATOR_REPORT_JSON_SCHEMA: Record<string, unknown> = {
             required: ["priority", "action", "rationale", "ownerFocus"],
           },
         },
+        thirtyDayChecklist: { type: "array", items: { type: "string" } },
       },
-      required: ["synthesisNarrative", "prioritizedActions"],
+      required: ["synthesisNarrative", "prioritizedActions", "thirtyDayChecklist"],
     },
     executionRoadmap: {
       type: "array",
@@ -416,6 +417,7 @@ Completed Agent Outputs:
 ${JSON.stringify(results)}`;
 
   return generateStructuredJson({
+    routeKey: "coordinator_audit",
     agentLabel: "Coordinator (Consistency Audit)",
     systemInstruction,
     prompt,
@@ -571,6 +573,7 @@ Audit & Reconciliation Notes:
 ${params.auditNotes.join("\n")}`;
 
   const rawReport = await generateStructuredJson({
+    routeKey: "coordinator_synthesis",
     agentLabel: "Coordinator (Final Synthesis)",
     systemInstruction: synthesisSystemInstruction,
     prompt: synthesisPrompt,

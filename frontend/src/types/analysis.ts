@@ -152,6 +152,7 @@ export interface MarketResearchOutput {
     positioning: string;
     strengths: string[];
     weaknesses: string[];
+    opportunityGap?: string;
     pricingModel: string;
     marketPresenceScore: number;
     differentiationScore: number;
@@ -341,6 +342,8 @@ export interface ProductOperationsOutput {
 export interface SalesMarketingOutput {
   executiveSummary?: string;
   brandPositioning: string;
+  brandVoice?: string;
+  primaryBuyerPersonaSummary?: string;
   marketingStrategy: string;
   acquisitionStrategy: string;
   salesChannels: Array<{
@@ -348,6 +351,7 @@ export interface SalesMarketingOutput {
     role: string;
     expectedEfficiency: "High" | "Medium" | "Experimental";
     priority: number;
+    estimatedCacLabel?: string;
   }>;
   digitalMarketingPlan: string;
   pricingAndPackaging: Array<{
@@ -421,6 +425,7 @@ export interface DetailedScenarioAnalysis {
 export interface FinancialRiskOutput {
   executiveSummary?: string;
   initialInvestmentUsd: number;
+  projectedRunwayMonths?: number;
   startupCosts: Array<{
     item: string;
     amountUsd: number;
@@ -575,6 +580,7 @@ export interface CoordinatorReport {
       rationale: string;
       ownerFocus: string;
     }>;
+    thirtyDayChecklist?: string[];
   };
   executionRoadmap: Array<{
     stepNumber: number;

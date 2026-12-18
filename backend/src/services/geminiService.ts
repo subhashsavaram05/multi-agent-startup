@@ -1,6 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import type { ZodType } from "zod";
-import { config } from "../config.ts";
+import { config, type AgentRouteKey } from "../config.ts";
 
 const clientPool = new Map<string, GoogleGenAI>();
 
@@ -182,6 +182,7 @@ let fallbackToLiteUntil = 0;
 
 export async function generateStructuredJson<T>(options: {
   agentLabel: string;
+  routeKey?: AgentRouteKey;
   systemInstruction: string;
   prompt: string;
   jsonSchema: Record<string, unknown>;

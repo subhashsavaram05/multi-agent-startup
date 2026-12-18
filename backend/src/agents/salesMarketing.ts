@@ -10,6 +10,8 @@ const SALES_MARKETING_JSON_SCHEMA: Record<string, unknown> = {
   properties: {
     executiveSummary: { type: "string" },
     brandPositioning: { type: "string" },
+    brandVoice: { type: "string" },
+    primaryBuyerPersonaSummary: { type: "string" },
     marketingStrategy: { type: "string" },
     acquisitionStrategy: { type: "string" },
     salesChannels: {
@@ -21,8 +23,9 @@ const SALES_MARKETING_JSON_SCHEMA: Record<string, unknown> = {
           role: { type: "string" },
           expectedEfficiency: { type: "string", enum: ["High", "Medium", "Experimental"] },
           priority: { type: "integer" },
+          estimatedCacLabel: { type: "string" },
         },
-        required: ["channel", "role", "expectedEfficiency", "priority"],
+        required: ["channel", "role", "expectedEfficiency", "priority", "estimatedCacLabel"],
       },
     },
     digitalMarketingPlan: { type: "string" },
@@ -101,6 +104,8 @@ const SALES_MARKETING_JSON_SCHEMA: Record<string, unknown> = {
   required: [
     "executiveSummary",
     "brandPositioning",
+    "brandVoice",
+    "primaryBuyerPersonaSummary",
     "marketingStrategy",
     "acquisitionStrategy",
     "salesChannels",
@@ -125,9 +130,9 @@ export async function runSalesMarketingAgent(
   const systemInstruction = `You are the Sales & Marketing Agent at NextGents, a seasoned B2B/B2C Go-To-Market Strategist.
 Create a realistic, actionable sales & marketing plan tailored to the startup's budget and audience:
 0. executiveSummary (2-4 sentences summarizing positioning, core acquisition motion, and launch focus)
-1. Brand positioning statement
+1. Brand positioning statement, a crisp 1-2 sentence brandVoice (tone & style tailored to the audience), and a crisp 1-2 sentence primaryBuyerPersonaSummary
 2. Overall marketing & customer acquisition strategy
-3. Ranked sales channels (priority 1 to 5)
+3. Ranked sales channels (priority 1 to 5), each with a concise role tactic and realistic estimatedCacLabel (e.g., "$25 / customer", "$120 / account", or "Partner-funded")
 4. Digital marketing plan
 5. Pricing & packaging tiers (2-4 realistic tiers in USD/month)
 6. Retention & expansion strategy
@@ -148,6 +153,7 @@ Budget Constraint Note: ${brief.budgetConstraintNote}
 ${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdate impacted pricing, positioning, and GTM sections while preserving unaffected prior decisions.` : ""}`;
 
   return generateStructuredJson({
+    routeKey: "sales_marketing",
     agentLabel: "Sales & Marketing Agent",
     systemInstruction,
     prompt,
