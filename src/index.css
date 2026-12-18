@@ -1,8 +1,7 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Outfit", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-sans: "DM Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }
@@ -11,14 +10,75 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: #edf3e3;
+    color: #111312;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
   }
+}
 
+@layer utilities {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .bg-page-canvas {
+    background:
+      radial-gradient(circle at 12% 0%, #f5f9ee 0%, transparent 45%),
+      radial-gradient(circle at 92% 14%, #e9f0dd 0%, transparent 40%),
+      #edf3e3;
+  }
+
+  .bg-hero-sheet {
+    background:
+      radial-gradient(circle at 8% 92%, rgba(226, 237, 208, 0.65) 0%, transparent 42%),
+      radial-gradient(circle at 95% 8%, rgba(235, 243, 222, 0.7) 0%, transparent 38%),
+      #ffffff;
+  }
+
+  .bg-dot-sage {
+    background-image: radial-gradient(rgba(126, 152, 86, 0.34) 1.25px, transparent 1.25px);
+    background-size: 16px 16px;
+  }
+
+  .btn-olive {
+    background: linear-gradient(95deg, #2d4211 0%, #466619 58%, #537620 100%);
+    box-shadow: 0 10px 22px -12px rgba(45, 66, 17, 0.65);
+  }
+
+  .btn-olive:hover {
+    background: linear-gradient(95deg, #24350d 0%, #3d5a15 58%, #4a6a1c 100%);
+    box-shadow: 0 12px 24px -10px rgba(45, 66, 17, 0.75);
+  }
+
+  .btn-olive:disabled {
+    opacity: 0.6;
+    box-shadow: none;
+  }
+
+  .shadow-sheet {
+    box-shadow: 0 28px 70px -28px rgba(45, 66, 17, 0.16);
+  }
+
+  .shadow-showcase {
+    box-shadow: 0 22px 54px -26px rgba(45, 66, 17, 0.18);
+  }
+
+  .shadow-float-card {
+    box-shadow: 0 14px 32px -14px rgba(31, 46, 11, 0.2);
+  }
+
+  .hero-headline {
+    font-size: clamp(2.45rem, 4.1vw, 3.75rem);
+    line-height: 1.09;
+    letter-spacing: -0.028em;
+    text-wrap: balance;
   }
 }
 

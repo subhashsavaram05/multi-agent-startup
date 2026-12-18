@@ -24,7 +24,7 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({ agents }) =>
   return (
     <div className="space-y-6">
       {/* Agent Tabs */}
-      <div className="flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-[#0D1424] p-2">
+      <div className="flex flex-wrap gap-2 rounded-2xl border border-[#D4E2C0] bg-white p-2">
         {AGENT_METADATA.map((meta) => {
           const run = agents.find((a) => a.agentKey === meta.key);
           const isSelected = selectedKey === meta.key;
@@ -33,23 +33,23 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({ agents }) =>
               key={meta.key}
               type="button"
               onClick={() => setSelectedKey(meta.key)}
-              className={`flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 isSelected
-                  ? "bg-indigo-600 text-white"
-                  : "text-slate-300 hover:bg-slate-800 hover:text-slate-100"
+                  ? "btn-olive text-white"
+                  : "text-[#3D4637] hover:bg-[#F3F8EB] hover:text-[#111312]"
               }`}
             >
               <span>{meta.name}</span>
               {run?.status === "completed" ? (
                 <CheckCircle2
-                  className={`h-3.5 w-3.5 ${isSelected ? "text-indigo-100" : "text-emerald-400"}`}
+                  className={`h-3.5 w-3.5 ${isSelected ? "text-[#DCECC4]" : "text-[#4F6F1F]"}`}
                 />
               ) : run?.status === "failed" ? (
                 <AlertCircle
-                  className={`h-3.5 w-3.5 ${isSelected ? "text-rose-200" : "text-rose-400"}`}
+                  className={`h-3.5 w-3.5 ${isSelected ? "text-rose-200" : "text-rose-700"}`}
                 />
               ) : (
-                <Clock className="h-3.5 w-3.5 text-slate-400" />
+                <Clock className="h-3.5 w-3.5 text-[#7A8472]" />
               )}
             </button>
           );
@@ -57,26 +57,26 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({ agents }) =>
       </div>
 
       {/* Agent Status Header */}
-      <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+      <div className="rounded-2xl border border-[#D4E2C0] bg-white p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#E6EEDC] pb-4">
           <div>
-            <h2 className="font-display text-lg font-semibold text-slate-50">
+            <h2 className="font-display text-lg font-bold text-[#111312]">
               {activeMeta.name}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-400">{activeMeta.focus}</p>
+            <p className="mt-0.5 text-xs text-[#5A6353]">{activeMeta.focus}</p>
           </div>
-          <div className="font-mono text-xs text-slate-400 tabular-nums">
-            Status: <span className="capitalize text-slate-200">{activeRun?.status ?? "unknown"}</span>
+          <div className="font-mono text-xs text-[#5A6353] tabular-nums">
+            Status: <span className="capitalize font-semibold text-[#111312]">{activeRun?.status ?? "unknown"}</span>
             {activeRun?.attemptCount ? ` · Attempts: ${activeRun.attemptCount}` : ""}
           </div>
         </div>
 
         {activeRun?.status === "failed" || !activeRun?.outputJson ? (
-          <div className="mt-5 rounded-lg border border-rose-500/35 bg-rose-950/25 p-5">
-            <p className="text-sm font-semibold text-rose-200">
+          <div className="mt-5 rounded-xl border border-rose-300 bg-rose-50 p-5">
+            <p className="text-sm font-semibold text-rose-950">
               Agent Output Unavailable
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-rose-200/90">
+            <p className="mt-1.5 text-xs leading-relaxed text-rose-900">
               {activeRun?.errorMessage ||
                 "This specialist agent has not produced a completed output for this run."}
             </p>
@@ -106,14 +106,14 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({ agents }) =>
 };
 
 const MarketAgentPanel: React.FC<{ data: MarketResearchOutput }> = ({ data }) => (
-  <div className="space-y-6 text-sm text-slate-300">
+  <div className="space-y-6 text-sm text-[#3F4839]">
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">Industry Overview</h3>
+      <h3 className="font-display text-sm font-bold text-[#111312]">Industry Overview</h3>
       <p className="mt-1.5 leading-relaxed">{data.industryOverview}</p>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Market Sizing (TAM / SAM / SOM)
       </h3>
       <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -124,51 +124,51 @@ const MarketAgentPanel: React.FC<{ data: MarketResearchOutput }> = ({ data }) =>
             ["SOM", data.marketSize.som],
           ] as const
         ).map(([label, tier]) => (
-          <div key={label} className="rounded-lg border border-slate-800 bg-[#080D1A] p-4">
+          <div key={label} className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-indigo-300">{label}</span>
-              <span className="text-slate-400">{tier.classification}</span>
+              <span className="font-bold text-[#4F6F1F]">{label}</span>
+              <span className="text-[#5A6353]">{tier.classification}</span>
             </div>
-            <p className="mt-1.5 font-mono text-lg font-semibold text-slate-100 tabular-nums">
+            <p className="mt-1.5 font-mono text-lg font-bold text-[#111312] tabular-nums">
               {tier.valueLabel}
             </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{tier.methodology}</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#525B4B]">{tier.methodology}</p>
           </div>
         ))}
       </div>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">Customer Demand</h3>
+      <h3 className="font-display text-sm font-bold text-[#111312]">Customer Demand</h3>
       <p className="mt-1.5 leading-relaxed">{data.customerDemand}</p>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">Competitor Landscape</h3>
+      <h3 className="font-display text-sm font-bold text-[#111312]">Competitor Landscape</h3>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 text-slate-400">
+          <thead className="border-b border-[#DCE6CE] text-[#5A6353]">
             <tr>
-              <th className="py-2.5 pr-4">Competitor</th>
-              <th className="py-2.5 pr-4">Positioning</th>
-              <th className="py-2.5 pr-4">Pricing</th>
-              <th className="py-2.5 pr-4 text-right">Presence</th>
-              <th className="py-2.5 text-right">Diff.</th>
+              <th className="py-2.5 pr-4 font-semibold">Competitor</th>
+              <th className="py-2.5 pr-4 font-semibold">Positioning</th>
+              <th className="py-2.5 pr-4 font-semibold">Pricing</th>
+              <th className="py-2.5 pr-4 text-right font-semibold">Presence</th>
+              <th className="py-2.5 text-right font-semibold">Diff.</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-[#E8EFE0]">
             {data.competitors.map((c) => (
-              <tr key={c.name}>
-                <td className="py-3 pr-4 font-medium text-slate-100">{c.name}</td>
-                <td className="py-3 pr-4 text-slate-300">
+              <tr key={c.name} className="hover:bg-[#FAFDF7]">
+                <td className="py-3 pr-4 font-semibold text-[#111312]">{c.name}</td>
+                <td className="py-3 pr-4 text-[#3F4839]">
                   {c.positioning}
-                  <div className="mt-1 text-[11px] text-slate-500">{c.confidenceNote}</div>
+                  <div className="mt-1 text-[11px] text-[#66705F]">{c.confidenceNote}</div>
                 </td>
-                <td className="py-3 pr-4 text-slate-300">{c.pricingModel}</td>
-                <td className="py-3 pr-4 text-right font-mono tabular-nums">
+                <td className="py-3 pr-4 text-[#3F4839]">{c.pricingModel}</td>
+                <td className="py-3 pr-4 text-right font-mono text-[#111312] tabular-nums">
                   {c.marketPresenceScore}/100
                 </td>
-                <td className="py-3 text-right font-mono tabular-nums">
+                <td className="py-3 text-right font-mono text-[#111312] tabular-nums">
                   {c.differentiationScore}/100
                 </td>
               </tr>
@@ -178,18 +178,18 @@ const MarketAgentPanel: React.FC<{ data: MarketResearchOutput }> = ({ data }) =>
       </div>
     </div>
 
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-4">
-        <h4 className="text-xs font-semibold text-emerald-400">Market Entry Opportunities</h4>
-        <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-300">
+    <div className="grid grid-cols-1 gap-5 border-t border-[#E6EEDC] pt-5 md:grid-cols-2">
+      <div>
+        <h4 className="text-xs font-semibold text-[#3B5914]">Market Entry Opportunities</h4>
+        <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#464F40]">
           {data.entryOpportunities.map((o) => (
             <li key={o}>· {o}</li>
           ))}
         </ul>
       </div>
-      <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-4">
-        <h4 className="text-xs font-semibold text-amber-400">Market Threats</h4>
-        <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-300">
+      <div>
+        <h4 className="text-xs font-semibold text-amber-800">Market Threats</h4>
+        <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#464F40]">
           {data.marketThreats.map((t) => (
             <li key={t}>· {t}</li>
           ))}
@@ -197,32 +197,32 @@ const MarketAgentPanel: React.FC<{ data: MarketResearchOutput }> = ({ data }) =>
       </div>
     </div>
 
-    <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-4 text-xs text-slate-400">
-      <span className="font-semibold text-slate-200">Data Limitations & Sources: </span>
+    <div className="border-t border-[#E6EEDC] pt-4 text-xs text-[#555F4E]">
+      <span className="font-semibold text-[#111312]">Data Limitations & Sources: </span>
       {data.dataLimitationsAndSources}
     </div>
   </div>
 );
 
 const CustomerAgentPanel: React.FC<{ data: CustomerResearchOutput }> = ({ data }) => (
-  <div className="space-y-6 text-sm text-slate-300">
+  <div className="space-y-6 text-sm text-[#3F4839]">
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">Customer Personas</h3>
+      <h3 className="font-display text-sm font-bold text-[#111312]">Customer Personas</h3>
       <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2">
         {data.personas.map((p) => (
-          <div key={p.name} className="rounded-lg border border-slate-800 bg-[#080D1A] p-4">
-            <p className="font-semibold text-slate-100">{p.name}</p>
-            <p className="text-xs text-indigo-300">
+          <div key={p.name} className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-4">
+            <p className="font-bold text-[#111312]">{p.name}</p>
+            <p className="text-xs font-medium text-[#4F6F1F]">
               {p.role} · {p.demographics}
             </p>
-            <p className="mt-3 text-xs font-medium text-slate-200">Goals</p>
-            <ul className="mt-1 space-y-1 text-xs text-slate-400">
+            <p className="mt-3 text-xs font-semibold text-[#1F2719]">Goals</p>
+            <ul className="mt-1 space-y-1 text-xs text-[#525B4B]">
               {p.goals.map((g) => (
                 <li key={g}>· {g}</li>
               ))}
             </ul>
-            <p className="mt-3 text-xs font-medium text-slate-200">Frustrations</p>
-            <ul className="mt-1 space-y-1 text-xs text-slate-400">
+            <p className="mt-3 text-xs font-semibold text-[#1F2719]">Frustrations</p>
+            <ul className="mt-1 space-y-1 text-xs text-[#525B4B]">
               {p.frustrations.map((f) => (
                 <li key={f}>· {f}</li>
               ))}
@@ -233,52 +233,52 @@ const CustomerAgentPanel: React.FC<{ data: CustomerResearchOutput }> = ({ data }
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Willingness-to-Pay Hypotheses
       </h3>
       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
         {data.willingnessToPay.map((w) => (
-          <div key={w.tierLabel} className="rounded-lg border border-slate-800 bg-[#080D1A] p-4">
+          <div key={w.tierLabel} className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-slate-100">{w.tierLabel}</span>
-              <span className="text-slate-400">{w.confidence}</span>
+              <span className="font-bold text-[#111312]">{w.tierLabel}</span>
+              <span className="text-[#5A6353]">{w.confidence}</span>
             </div>
-            <p className="mt-1 font-mono text-base font-semibold text-indigo-300 tabular-nums">
+            <p className="mt-1 font-mono text-base font-bold text-[#4F6F1F] tabular-nums">
               ${w.monthlyPriceUsd}/mo
             </p>
-            <p className="mt-1.5 text-xs text-slate-400">{w.rationale}</p>
+            <p className="mt-1.5 text-xs text-[#525B4B]">{w.rationale}</p>
           </div>
         ))}
       </div>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Practical Customer Interview Questions
       </h3>
-      <div className="mt-3 space-y-2.5">
+      <div className="mt-3 divide-y divide-[#E6EEDC] border-t border-[#E6EEDC]">
         {data.validationQuestions.map((q) => (
-          <div key={q.question} className="rounded-lg border border-slate-800 bg-[#080D1A] p-3.5">
-            <p className="text-xs font-medium text-slate-100">“{q.question}”</p>
-            <p className="mt-1 text-[11px] text-slate-400">Tests: {q.whatItTests}</p>
+          <div key={q.question} className="py-3">
+            <p className="text-xs font-semibold text-[#111312]">“{q.question}”</p>
+            <p className="mt-1 text-[11px] text-[#5A6353]">Tests: {q.whatItTests}</p>
           </div>
         ))}
       </div>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Validation Experiments
       </h3>
       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
         {data.validationExperiments.map((exp) => (
-          <div key={exp.experiment} className="rounded-lg border border-slate-800 bg-[#080D1A] p-4 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-100">{exp.experiment}</span>
-              <span className="font-mono text-slate-400">{exp.timeline}</span>
+          <div key={exp.experiment} className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-4 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-[#111312]">{exp.experiment}</span>
+              <span className="font-mono text-[#5A6353]">{exp.timeline}</span>
             </div>
-            <p className="mt-1.5 text-slate-300">Hypothesis: {exp.hypothesis}</p>
-            <p className="mt-1 text-emerald-400">Success Metric: {exp.successMetric}</p>
+            <p className="mt-1.5 text-[#3F4839]">Hypothesis: {exp.hypothesis}</p>
+            <p className="mt-1 font-medium text-[#355211]">Success Metric: {exp.successMetric}</p>
           </div>
         ))}
       </div>
@@ -287,34 +287,34 @@ const CustomerAgentPanel: React.FC<{ data: CustomerResearchOutput }> = ({ data }
 );
 
 const ProductAgentPanel: React.FC<{ data: ProductOperationsOutput }> = ({ data }) => (
-  <div className="space-y-6 text-sm text-slate-300">
+  <div className="space-y-6 text-sm text-[#3F4839]">
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Product Concept & Unique Value Proposition
       </h3>
       <p className="mt-1.5 leading-relaxed">{data.productConcept}</p>
-      <p className="mt-2 text-xs text-indigo-300">UVP: {data.uniqueValueProposition}</p>
+      <p className="mt-2 text-xs font-semibold text-[#4F6F1F]">UVP: {data.uniqueValueProposition}</p>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">Core Features</h3>
+      <h3 className="font-display text-sm font-bold text-[#111312]">Core Features</h3>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 text-slate-400">
+          <thead className="border-b border-[#DCE6CE] text-[#5A6353]">
             <tr>
-              <th className="py-2 pr-4">Feature</th>
-              <th className="py-2 pr-4">Priority</th>
-              <th className="py-2 pr-4">Complexity</th>
-              <th className="py-2">Description</th>
+              <th className="py-2 pr-4 font-semibold">Feature</th>
+              <th className="py-2 pr-4 font-semibold">Priority</th>
+              <th className="py-2 pr-4 font-semibold">Complexity</th>
+              <th className="py-2 font-semibold">Description</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-[#E8EFE0]">
             {data.coreFeatures.map((f) => (
-              <tr key={f.name}>
-                <td className="py-2.5 pr-4 font-medium text-slate-100">{f.name}</td>
-                <td className="py-2.5 pr-4 text-indigo-300">{f.priority}</td>
-                <td className="py-2.5 pr-4 text-slate-400">{f.complexity}</td>
-                <td className="py-2.5 text-slate-300">{f.description}</td>
+              <tr key={f.name} className="hover:bg-[#FAFDF7]">
+                <td className="py-2.5 pr-4 font-semibold text-[#111312]">{f.name}</td>
+                <td className="py-2.5 pr-4 font-medium text-[#4F6F1F]">{f.priority}</td>
+                <td className="py-2.5 pr-4 text-[#5A6353]">{f.complexity}</td>
+                <td className="py-2.5 text-[#3F4839]">{f.description}</td>
               </tr>
             ))}
           </tbody>
@@ -322,20 +322,20 @@ const ProductAgentPanel: React.FC<{ data: ProductOperationsOutput }> = ({ data }
       </div>
     </div>
 
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-4 text-xs">
-        <h4 className="font-semibold text-slate-100">Technology Stack</h4>
-        <ul className="mt-2 space-y-1.5 text-slate-300">
+    <div className="grid grid-cols-1 gap-5 border-t border-[#E6EEDC] pt-5 md:grid-cols-2 text-xs">
+      <div>
+        <h4 className="font-bold text-[#111312]">Technology Stack</h4>
+        <ul className="mt-2 space-y-1.5 text-[#464F40]">
           <li>· Frontend: {data.technologyRequirements.frontend}</li>
           <li>· Backend: {data.technologyRequirements.backend}</li>
           <li>· Data & AI: {data.technologyRequirements.dataAndAi}</li>
           <li>· Infrastructure: {data.technologyRequirements.infrastructure}</li>
         </ul>
       </div>
-      <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-4 text-xs">
-        <h4 className="font-semibold text-slate-100">Operations & Team</h4>
-        <p className="mt-2 text-slate-300">{data.requiredResourcesAndOps.operationalWorkflow}</p>
-        <p className="mt-2 text-slate-400">
+      <div>
+        <h4 className="font-bold text-[#111312]">Operations & Team</h4>
+        <p className="mt-2 text-[#464F40]">{data.requiredResourcesAndOps.operationalWorkflow}</p>
+        <p className="mt-2 text-[#5A6353]">
           Roles: {data.requiredResourcesAndOps.initialTeamRoles.join(", ")}
         </p>
       </div>
@@ -344,25 +344,25 @@ const ProductAgentPanel: React.FC<{ data: ProductOperationsOutput }> = ({ data }
 );
 
 const SalesAgentPanel: React.FC<{ data: SalesMarketingOutput }> = ({ data }) => (
-  <div className="space-y-6 text-sm text-slate-300">
+  <div className="space-y-6 text-sm text-[#3F4839]">
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">Brand Positioning</h3>
+      <h3 className="font-display text-sm font-bold text-[#111312]">Brand Positioning</h3>
       <p className="mt-1.5 leading-relaxed">{data.brandPositioning}</p>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Pricing & Packaging Suggestions
       </h3>
       <div className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-3">
         {data.pricingAndPackaging.map((tier) => (
-          <div key={tier.tierName} className="rounded-lg border border-slate-800 bg-[#080D1A] p-4 text-xs">
-            <p className="font-semibold text-slate-100">{tier.tierName}</p>
-            <p className="mt-1 font-mono text-lg font-semibold text-indigo-300 tabular-nums">
+          <div key={tier.tierName} className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-4 text-xs">
+            <p className="font-bold text-[#111312]">{tier.tierName}</p>
+            <p className="mt-1 font-mono text-lg font-bold text-[#4F6F1F] tabular-nums">
               ${tier.monthlyPriceUsd}/mo
             </p>
-            <p className="mt-1 text-slate-400">{tier.targetBuyer}</p>
-            <ul className="mt-3 space-y-1 text-slate-300">
+            <p className="mt-1 text-[#5A6353]">{tier.targetBuyer}</p>
+            <ul className="mt-3 space-y-1 text-[#464F40]">
               {tier.includedFeatures.map((feat) => (
                 <li key={feat}>· {feat}</li>
               ))}
@@ -373,80 +373,80 @@ const SalesAgentPanel: React.FC<{ data: SalesMarketingOutput }> = ({ data }) => 
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Sample Promotional Messages
       </h3>
       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
         {data.promotionalMessages.map((msg) => (
-          <div key={msg.headline} className="rounded-lg border border-slate-800 bg-[#080D1A] p-4 text-xs">
-            <p className="font-mono text-[11px] text-indigo-400">{msg.channel}</p>
-            <p className="mt-1.5 font-semibold text-slate-100">{msg.headline}</p>
-            <p className="mt-1.5 leading-relaxed text-slate-300">{msg.bodyCopy}</p>
-            <p className="mt-2 font-medium text-emerald-400">CTA: {msg.cta}</p>
+          <div key={msg.headline} className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-4 text-xs">
+            <p className="font-mono text-[11px] font-medium text-[#4F6F1F]">{msg.channel}</p>
+            <p className="mt-1.5 font-bold text-[#111312]">{msg.headline}</p>
+            <p className="mt-1.5 leading-relaxed text-[#464F40]">{msg.bodyCopy}</p>
+            <p className="mt-2 font-semibold text-[#355211]">CTA: {msg.cta}</p>
           </div>
         ))}
       </div>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Marketing Budget Assumptions (${data.marketingBudgetAssumptions.monthlyBudgetUsd}/mo)
       </h3>
-      <p className="mt-1 text-xs text-slate-400">{data.marketingBudgetAssumptions.rationale}</p>
+      <p className="mt-1 text-xs text-[#5A6353]">{data.marketingBudgetAssumptions.rationale}</p>
     </div>
   </div>
 );
 
 const FinancialAgentPanel: React.FC<{ data: FinancialRiskOutput }> = ({ data }) => (
-  <div className="space-y-6 text-sm text-slate-300">
+  <div className="space-y-6 text-sm text-[#3F4839]">
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-      <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-3.5">
-        <p className="text-xs text-slate-400">Initial Investment</p>
-        <p className="mt-1 font-mono text-base font-semibold text-slate-100 tabular-nums">
+      <div className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-3.5">
+        <p className="text-xs font-medium text-[#5A6353]">Initial Investment</p>
+        <p className="mt-1 font-mono text-base font-bold text-[#111312] tabular-nums">
           ${data.initialInvestmentUsd.toLocaleString()}
         </p>
       </div>
-      <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-3.5">
-        <p className="text-xs text-slate-400">CAC / LTV</p>
-        <p className="mt-1 font-mono text-base font-semibold text-slate-100 tabular-nums">
+      <div className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-3.5">
+        <p className="text-xs font-medium text-[#5A6353]">CAC / LTV</p>
+        <p className="mt-1 font-mono text-base font-bold text-[#111312] tabular-nums">
           ${data.unitEconomics.cacUsd} / ${data.unitEconomics.ltvUsd}
         </p>
       </div>
-      <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-3.5">
-        <p className="text-xs text-slate-400">LTV : CAC Ratio</p>
-        <p className="mt-1 font-mono text-base font-semibold text-indigo-300 tabular-nums">
+      <div className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-3.5">
+        <p className="text-xs font-medium text-[#5A6353]">LTV : CAC Ratio</p>
+        <p className="mt-1 font-mono text-base font-bold text-[#4F6F1F] tabular-nums">
           {data.unitEconomics.ltvCacRatio}x
         </p>
       </div>
-      <div className="rounded-lg border border-slate-800 bg-[#080D1A] p-3.5">
-        <p className="text-xs text-slate-400">Break-Even</p>
-        <p className="mt-1 font-mono text-base font-semibold text-slate-100 tabular-nums">
+      <div className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-3.5">
+        <p className="text-xs font-medium text-[#5A6353]">Break-Even</p>
+        <p className="mt-1 font-mono text-base font-bold text-[#111312] tabular-nums">
           {data.breakEvenAnalysis.breakEvenCustomers} cust. ({data.breakEvenAnalysis.breakEvenMonths}m)
         </p>
       </div>
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">Startup Costs</h3>
+      <h3 className="font-display text-sm font-bold text-[#111312]">Startup Costs</h3>
       <div className="mt-2 overflow-x-auto">
         <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 text-slate-400">
+          <thead className="border-b border-[#DCE6CE] text-[#5A6353]">
             <tr>
-              <th className="py-2 pr-4">Item</th>
-              <th className="py-2 pr-4">Category</th>
-              <th className="py-2 pr-4 text-right">Amount</th>
-              <th className="py-2">Assumption Basis</th>
+              <th className="py-2 pr-4 font-semibold">Item</th>
+              <th className="py-2 pr-4 font-semibold">Category</th>
+              <th className="py-2 pr-4 text-right font-semibold">Amount</th>
+              <th className="py-2 font-semibold">Assumption Basis</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800/70">
+          <tbody className="divide-y divide-[#E8EFE0]">
             {data.startupCosts.map((c) => (
-              <tr key={c.item}>
-                <td className="py-2 pr-4 font-medium text-slate-100">{c.item}</td>
-                <td className="py-2 pr-4 text-slate-400">{c.category}</td>
-                <td className="py-2 pr-4 text-right font-mono tabular-nums">
+              <tr key={c.item} className="hover:bg-[#FAFDF7]">
+                <td className="py-2.5 pr-4 font-semibold text-[#111312]">{c.item}</td>
+                <td className="py-2.5 pr-4 text-[#5A6353]">{c.category}</td>
+                <td className="py-2.5 pr-4 text-right font-mono text-[#111312] tabular-nums">
                   ${c.amountUsd.toLocaleString()}
                 </td>
-                <td className="py-2 text-slate-400">{c.assumptionNote}</td>
+                <td className="py-2.5 text-[#525B4B]">{c.assumptionNote}</td>
               </tr>
             ))}
           </tbody>
@@ -455,10 +455,10 @@ const FinancialAgentPanel: React.FC<{ data: FinancialRiskOutput }> = ({ data }) 
     </div>
 
     <div>
-      <h3 className="font-display text-sm font-semibold text-slate-100">
+      <h3 className="font-display text-sm font-bold text-[#111312]">
         Explicit Financial Assumptions
       </h3>
-      <ul className="mt-2 space-y-1 text-xs text-slate-400">
+      <ul className="mt-2 space-y-1 text-xs text-[#525B4B]">
         {data.explicitAssumptions.map((a) => (
           <li key={a}>· {a}</li>
         ))}

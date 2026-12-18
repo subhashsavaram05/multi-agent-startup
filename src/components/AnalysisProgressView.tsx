@@ -91,35 +91,35 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
   );
 
   return (
-    <main className="mx-auto max-w-[1160px] px-6 py-12">
-      <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-7">
+    <main className="mx-auto max-w-[1160px] px-6 py-12 sm:px-10 lg:px-14">
+      <div className="rounded-2xl border border-[#CFE0B8] bg-white p-7 sm:p-9">
         {/* Header */}
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-800 pb-6 md:flex-row md:items-center">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#E4ECDA] pb-6 md:flex-row md:items-center">
           <div>
-            <p className="text-xs font-medium text-indigo-400">
+            <p className="text-xs font-semibold text-[#4F6F1F]">
               Live Multi-Agent Orchestration
             </p>
-            <h1 className="mt-1 font-display text-2xl font-semibold text-slate-50">
+            <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-[#111312]">
               {startup?.briefJson?.startupTitle || "Analyzing Startup Concept"}
             </h1>
-            <p className="mt-1.5 text-sm text-slate-400">
+            <p className="mt-1.5 text-sm text-[#4E5748]">
               {startup?.coordinatorStatus || "Connecting to coordinator pipeline..."}
             </p>
           </div>
 
-          <div className="flex items-center gap-6 font-mono text-xs text-slate-300 tabular-nums shrink-0">
+          <div className="flex items-center gap-6 font-mono text-xs text-[#4C5546] tabular-nums shrink-0">
             <div>
-              <span className="text-slate-500">Elapsed</span>{" "}
-              <span className="font-semibold text-slate-100">{elapsedSeconds}s</span>
+              <span className="text-[#697362]">Elapsed</span>{" "}
+              <span className="font-semibold text-[#111312]">{elapsedSeconds}s</span>
             </div>
             <div>
-              <span className="text-slate-500">Agents Done</span>{" "}
-              <span className="font-semibold text-slate-100">{completedCount}/5</span>
+              <span className="text-[#697362]">Agents Done</span>{" "}
+              <span className="font-semibold text-[#111312]">{completedCount}/5</span>
             </div>
             {failedCount > 0 && (
               <div>
-                <span className="text-rose-400">Failed</span>{" "}
-                <span className="font-semibold text-rose-300">{failedCount}</span>
+                <span className="text-rose-700">Failed</span>{" "}
+                <span className="font-semibold text-rose-800">{failedCount}</span>
               </div>
             )}
           </div>
@@ -127,8 +127,8 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
 
         {/* Coordinator Stage Progression */}
         <div className="mt-6">
-          <p className="text-xs font-medium text-slate-400">Coordinator Workflow</p>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-5">
+          <p className="text-xs font-semibold text-[#3B4435]">Coordinator Workflow</p>
+          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-5">
             {COORDINATOR_STAGES.map((stage, idx) => {
               const isCompleted =
                 startup?.coordinatorStage === "completed" ||
@@ -141,22 +141,22 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
               return (
                 <div
                   key={stage.key}
-                  className={`rounded-lg border px-3 py-2.5 text-xs ${
+                  className={`rounded-xl border px-3.5 py-2.5 text-xs ${
                     isCompleted
-                      ? "border-emerald-500/40 bg-emerald-950/20 text-emerald-200"
+                      ? "border-[#B9D09A] bg-[#EFF6E3] text-[#283B0E]"
                       : isCurrent
-                      ? "border-indigo-500 bg-indigo-950/40 text-indigo-100"
-                      : "border-slate-800 bg-[#080D1A] text-slate-500"
+                      ? "border-[#4F6F1F] bg-[#F5FAEC] text-[#111312]"
+                      : "border-[#E4ECDA] bg-[#FAFDF7] text-[#6E7866]"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium truncate">{stage.label}</span>
                     {isCompleted ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#3F5D16] shrink-0" />
                     ) : isCurrent ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400 shrink-0" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4F6F1F] shrink-0" />
                     ) : (
-                      <Clock className="h-3.5 w-3.5 text-slate-600 shrink-0" />
+                      <Clock className="h-3.5 w-3.5 text-[#9AA492] shrink-0" />
                     )}
                   </div>
                 </div>
@@ -167,37 +167,37 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
 
         {/* Five Specialist Agents Live Grid */}
         <div className="mt-8">
-          <p className="text-xs font-medium text-slate-400">Specialist Agent Tasks</p>
-          <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <p className="text-xs font-semibold text-[#3B4435]">Specialist Agent Tasks</p>
+          <div className="mt-3 grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
             {AGENT_METADATA.map((meta) => {
               const run = agents.find((a) => a.agentKey === meta.key);
               const status = run?.status ?? "pending";
 
               let statusLabel = "Pending";
-              let statusClass = "text-slate-400";
-              let borderClass = "border-slate-800 bg-[#090F1E]";
-              let icon = <Clock className="h-4 w-4 text-slate-500" />;
+              let statusClass = "text-[#636D5C]";
+              let borderClass = "border-[#E4ECDA] bg-[#FAFDF7]";
+              let icon = <Clock className="h-4 w-4 text-[#8C9684]" />;
 
               if (status === "running") {
                 statusLabel = "Analyzing";
-                statusClass = "text-indigo-300";
-                borderClass = "border-indigo-500/50 bg-indigo-950/20";
-                icon = <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />;
+                statusClass = "text-[#4F6F1F]";
+                borderClass = "border-[#8FB060] bg-[#F4F9EB]";
+                icon = <Loader2 className="h-4 w-4 animate-spin text-[#4F6F1F]" />;
               } else if (status === "refining") {
                 statusLabel = "Refining Output";
-                statusClass = "text-amber-300";
-                borderClass = "border-amber-500/50 bg-amber-950/20";
-                icon = <RefreshCw className="h-4 w-4 animate-spin text-amber-400" />;
+                statusClass = "text-amber-800";
+                borderClass = "border-amber-300 bg-amber-50/70";
+                icon = <RefreshCw className="h-4 w-4 animate-spin text-amber-700" />;
               } else if (status === "completed") {
                 statusLabel = "Completed";
-                statusClass = "text-emerald-400";
-                borderClass = "border-emerald-500/35 bg-emerald-950/15";
-                icon = <CheckCircle2 className="h-4 w-4 text-emerald-400" />;
+                statusClass = "text-[#355012]";
+                borderClass = "border-[#C4D7A8] bg-[#EFF6E3]/65";
+                icon = <CheckCircle2 className="h-4 w-4 text-[#3F5D16]" />;
               } else if (status === "failed") {
                 statusLabel = "Failed";
-                statusClass = "text-rose-400";
-                borderClass = "border-rose-500/40 bg-rose-950/20";
-                icon = <XCircle className="h-4 w-4 text-rose-400" />;
+                statusClass = "text-rose-700";
+                borderClass = "border-rose-300 bg-rose-50/80";
+                icon = <XCircle className="h-4 w-4 text-rose-700" />;
               }
 
               const durationSec =
@@ -215,24 +215,24 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
               return (
                 <div
                   key={meta.key}
-                  className={`flex flex-col justify-between rounded-lg border p-4 ${borderClass}`}
+                  className={`flex flex-col justify-between rounded-xl border p-4 ${borderClass}`}
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <h2 className="font-display text-sm font-semibold text-slate-100">
+                      <h2 className="font-display text-sm font-bold text-[#111312]">
                         {meta.name}
                       </h2>
                       {icon}
                     </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                    <p className="mt-1.5 text-xs leading-relaxed text-[#525B4B]">
                       {meta.focus}
                     </p>
                   </div>
 
-                  <div className="mt-4 border-t border-slate-800/80 pt-3">
+                  <div className="mt-4 border-t border-[#DFE8D3] pt-3">
                     <div className="flex items-center justify-between text-xs">
-                      <span className={`font-medium ${statusClass}`}>{statusLabel}</span>
-                      <span className="font-mono text-slate-500 tabular-nums">
+                      <span className={`font-semibold ${statusClass}`}>{statusLabel}</span>
+                      <span className="font-mono text-[#656F5E] tabular-nums">
                         {durationSec !== null
                           ? `${durationSec}s · Pass ${run?.attemptCount ?? 1}`
                           : run?.attemptCount
@@ -241,7 +241,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                       </span>
                     </div>
                     {run?.errorMessage && (
-                      <p className="mt-2 text-xs text-rose-300 leading-snug">
+                      <p className="mt-2 text-xs text-rose-800 leading-snug">
                         {run.errorMessage}
                       </p>
                     )}
@@ -254,20 +254,20 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
 
         {/* Error & Action Footer */}
         {pollError && (
-          <div className="mt-6 rounded-lg border border-amber-500/40 bg-amber-950/30 p-4 text-xs text-amber-200">
+          <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
             Status polling encountered an error: {pollError}
           </div>
         )}
 
         {startup?.status === "failed" && (
-          <div className="mt-6 rounded-lg border border-rose-500/40 bg-rose-950/30 p-4">
+          <div className="mt-6 rounded-xl border border-rose-300 bg-rose-50 p-4">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 text-rose-700 shrink-0 mt-0.5" />
               <div>
-                <p className="text-sm font-semibold text-rose-200">
+                <p className="text-sm font-semibold text-rose-950">
                   Analysis Could Not Be Completed
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-rose-200/90">
+                <p className="mt-1 text-xs leading-relaxed text-rose-900">
                   {startup.errorMessage ||
                     "One or more upstream Gemini API calls failed. Please check your GEMINI_API_KEY configuration and try again."}
                 </p>
@@ -276,11 +276,11 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
           </div>
         )}
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800 pt-6">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E4ECDA] pt-6">
           <button
             type="button"
             onClick={onBackToIntake}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-4 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-800 cursor-pointer"
+            className="rounded-xl border border-[#C7D9AE] bg-white px-4 py-2.5 text-xs font-semibold text-[#2E460F] transition-colors hover:bg-[#F3F8EB] cursor-pointer"
           >
             Back to Idea Intake
           </button>
@@ -289,7 +289,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
             <button
               type="button"
               onClick={() => onComplete(details)}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500 cursor-pointer"
+              className="btn-olive inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-all cursor-pointer"
             >
               <span>Open Intelligence Dashboard</span>
               <ArrowRight className="h-4 w-4" />

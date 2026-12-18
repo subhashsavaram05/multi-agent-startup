@@ -14,12 +14,14 @@ export const PrototypePreview: React.FC<PrototypePreviewProps> = ({ product }) =
 
   if (!proto || proto.screens.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-8 text-center">
-        <Layout className="mx-auto h-7 w-7 text-slate-500" />
-        <p className="mt-3 text-sm font-medium text-slate-200">
+      <div className="rounded-2xl border border-[#D4E2C0] bg-white p-10 text-center">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#EFF6E3] text-[#4F6F1F]">
+          <Layout className="h-5 w-5" />
+        </div>
+        <p className="mt-3 font-display text-sm font-bold text-[#111312]">
           Prototype Preview Unavailable
         </p>
-        <p className="mt-1 text-xs text-slate-400">
+        <p className="mt-1 text-xs text-[#5A6353]">
           The Product & Operations Agent did not produce prototype specifications for this analysis.
         </p>
       </div>
@@ -40,18 +42,18 @@ export const PrototypePreview: React.FC<PrototypePreviewProps> = ({ product }) =
   return (
     <div className="space-y-6">
       {/* Header & MVP Summary */}
-      <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-6">
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-800 pb-5 md:flex-row md:items-center">
+      <div className="rounded-2xl border border-[#D4E2C0] bg-white p-6">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#E6EEDC] pb-5 md:flex-row md:items-center">
           <div>
-            <p className="text-xs font-medium text-indigo-400">
+            <p className="text-xs font-semibold text-[#4F6F1F]">
               Interactive MVP Prototype Concept
             </p>
-            <h2 className="mt-1 font-display text-xl font-semibold text-slate-50">
+            <h2 className="mt-1 font-display text-xl font-bold text-[#111312]">
               {proto.appName}
             </h2>
-            <p className="mt-1 text-sm text-slate-400">{proto.tagline}</p>
+            <p className="mt-1 text-sm text-[#4E5748]">{proto.tagline}</p>
           </div>
-          <div className="font-mono text-xs text-slate-300 tabular-nums">
+          <div className="font-mono text-xs font-medium text-[#4C5546] tabular-nums">
             Est. MVP Build: {product.mvpBlueprint.estimatedBuildWeeks} weeks ·{" "}
             {proto.screens.length} Core Screens
           </div>
@@ -59,7 +61,7 @@ export const PrototypePreview: React.FC<PrototypePreviewProps> = ({ product }) =
 
         {/* Interactive User Flow Stepper */}
         <div className="mt-5">
-          <p className="text-xs font-medium text-slate-400">End-to-End User Flow</p>
+          <p className="text-xs font-semibold text-[#4C5546]">End-to-End User Flow</p>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {proto.userFlowSteps.map((step, idx) => {
               const isSelected = activeFlowStep === idx;
@@ -71,17 +73,17 @@ export const PrototypePreview: React.FC<PrototypePreviewProps> = ({ product }) =
                     setActiveFlowStep(idx);
                     if (idx < proto.screens.length) setActiveScreenIdx(idx);
                   }}
-                  className={`rounded-lg border p-3.5 text-left transition-colors cursor-pointer ${
+                  className={`rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? "border-indigo-500 bg-indigo-950/35 text-slate-50"
-                      : "border-slate-800 bg-[#080D1A] text-slate-300 hover:border-slate-700"
+                      ? "border-[#4F6F1F] bg-[#EFF6E3] text-[#111312]"
+                      : "border-[#E1EAD4] bg-[#FAFDF7] text-[#353E2F] hover:border-[#BFD3A4]"
                   }`}
                 >
-                  <div className="font-mono text-[11px] text-indigo-400 tabular-nums">
+                  <div className="font-mono text-[11px] font-semibold text-[#4F6F1F] tabular-nums">
                     Step 0{step.stepNumber}
                   </div>
-                  <p className="mt-1 text-xs font-semibold text-slate-100">{step.title}</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                  <p className="mt-1 text-xs font-bold text-[#111312]">{step.title}</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-[#555F4E]">
                     {step.description}
                   </p>
                 </button>
@@ -94,8 +96,8 @@ export const PrototypePreview: React.FC<PrototypePreviewProps> = ({ product }) =
       {/* Interactive Simulated App Frame */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Screen Selector Sidebar */}
-        <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-5 lg:col-span-4">
-          <p className="text-xs font-medium text-slate-400">MVP Screens</p>
+        <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5 lg:col-span-4">
+          <p className="text-xs font-semibold text-[#4C5546]">MVP Screens</p>
           <div className="mt-3 space-y-2">
             {proto.screens.map((scr, idx) => {
               const isActive = idx === activeScreenIdx;
@@ -107,65 +109,62 @@ export const PrototypePreview: React.FC<PrototypePreviewProps> = ({ product }) =
                     setActiveScreenIdx(idx);
                     setActionToast(null);
                   }}
-                  className={`flex w-full items-center justify-between rounded-lg border px-3.5 py-3 text-left text-xs transition-colors cursor-pointer ${
+                  className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-3 text-left text-xs transition-colors cursor-pointer ${
                     isActive
-                      ? "border-indigo-500 bg-indigo-950/40 text-slate-50"
-                      : "border-slate-800 bg-[#080D1A] text-slate-300 hover:border-slate-700"
+                      ? "border-[#4F6F1F] bg-[#EFF6E3] text-[#111312]"
+                      : "border-[#E1EAD4] bg-[#FAFDF7] text-[#353E2F] hover:border-[#BFD3A4]"
                   }`}
                 >
                   <div>
-                    <p className="font-semibold">{scr.title}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400 line-clamp-1">
+                    <p className="font-bold text-[#111312]">{scr.title}</p>
+                    <p className="mt-0.5 text-[11px] text-[#555F4E] line-clamp-1">
                       {scr.purpose}
                     </p>
                   </div>
-                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#5A6353]" />
                 </button>
               );
             })}
           </div>
 
-          <div className="mt-6 border-t border-slate-800 pt-4">
-            <p className="text-xs font-medium text-slate-300">MVP Launch Goal</p>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+          <div className="mt-6 border-t border-[#E6EEDC] pt-4">
+            <p className="text-xs font-semibold text-[#2E3D1C]">MVP Launch Goal</p>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#525B4B]">
               {product.mvpBlueprint.launchGoal}
             </p>
           </div>
         </div>
 
         {/* Simulated Application Screen Preview */}
-        <div className="rounded-xl border border-slate-800 bg-[#0A101E] p-6 lg:col-span-8">
-          {/* Simulated App Header */}
-          <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div className="rounded-2xl border border-[#CFE0B8] bg-white p-6 lg:col-span-8">
+          <div className="flex items-center justify-between border-b border-[#E6EEDC] pb-4">
             <div className="flex items-center gap-3">
-              <span className="font-display text-sm font-semibold text-slate-100">
+              <span className="font-display text-sm font-bold text-[#111312]">
                 {proto.appName}
               </span>
-              <span className="text-xs text-slate-500">/</span>
-              <span className="text-xs font-medium text-indigo-300">
+              <span className="text-xs text-[#95A08C]">/</span>
+              <span className="text-xs font-semibold text-[#4F6F1F]">
                 {currentScreen.title}
               </span>
             </div>
-            <span className="font-mono text-[11px] text-slate-500">
+            <span className="font-mono text-[11px] text-[#66705F] tabular-nums">
               Screen {activeScreenIdx + 1} of {proto.screens.length}
             </span>
           </div>
 
-          {/* Screen Purpose */}
-          <p className="mt-4 text-sm leading-relaxed text-slate-300">
+          <p className="mt-4 text-sm leading-relaxed text-[#3F4839]">
             {currentScreen.purpose}
           </p>
 
-          {/* Sample Screen Metrics */}
           {currentScreen.sampleMetrics.length > 0 && (
             <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
               {currentScreen.sampleMetrics.map((metric) => (
                 <div
                   key={metric.label}
-                  className="rounded-lg border border-slate-800 bg-[#0D1424] p-3.5"
+                  className="rounded-xl border border-[#E1EAD4] bg-[#FAFDF7] p-3.5"
                 >
-                  <p className="text-[11px] text-slate-400">{metric.label}</p>
-                  <p className="mt-1 font-mono text-base font-semibold text-slate-100 tabular-nums">
+                  <p className="text-[11px] font-medium text-[#5A6353]">{metric.label}</p>
+                  <p className="mt-1 font-mono text-base font-bold text-[#111312] tabular-nums">
                     {metric.value}
                   </p>
                 </div>
@@ -173,33 +172,31 @@ export const PrototypePreview: React.FC<PrototypePreviewProps> = ({ product }) =
             </div>
           )}
 
-          {/* Key Screen UI Elements */}
-          <div className="mt-5 rounded-lg border border-slate-800 bg-[#0D1424] p-4">
-            <p className="text-xs font-medium text-slate-300">
+          <div className="mt-5 border-t border-[#E6EEDC] pt-5">
+            <p className="text-xs font-semibold text-[#2E3D1C]">
               Interactive Screen Modules
             </p>
             <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               {currentScreen.keyElements.map((el) => (
                 <div
                   key={el}
-                  className="flex items-start gap-2 rounded-md border border-slate-800/80 bg-[#080D1A] px-3 py-2.5 text-xs text-slate-300"
+                  className="flex items-start gap-2 rounded-xl border border-[#E4ECDA] bg-[#FAFDF7] px-3 py-2.5 text-xs text-[#353E2F]"
                 >
-                  <Check className="h-3.5 w-3.5 shrink-0 text-indigo-400 mt-0.5" />
+                  <Check className="h-3.5 w-3.5 shrink-0 text-[#4F6F1F] mt-0.5" />
                   <span>{el}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Simulated Interactive Action Bar */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-slate-800 pt-4">
-            <div className="text-xs text-slate-400">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6EEDC] pt-4">
+            <div className="text-xs text-[#555F4E]">
               {actionToast || "Click the primary screen action to step through the MVP flow."}
             </div>
             <button
               type="button"
               onClick={handleSimulatedAction}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-indigo-500 cursor-pointer"
+              className="btn-olive inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition-all cursor-pointer"
             >
               <MousePointerClick className="h-3.5 w-3.5" />
               <span>{currentScreen.primaryAction}</span>

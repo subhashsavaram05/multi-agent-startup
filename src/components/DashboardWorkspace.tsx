@@ -73,33 +73,33 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
   const riskColor =
     report?.riskAssessment.overallRiskLevel === "Low"
-      ? "text-emerald-400"
+      ? "text-[#355211]"
       : report?.riskAssessment.overallRiskLevel === "Moderate"
-      ? "text-sky-400"
+      ? "text-[#4F6F1F]"
       : report?.riskAssessment.overallRiskLevel === "Elevated"
-      ? "text-amber-400"
-      : "text-rose-400";
+      ? "text-amber-700"
+      : "text-rose-700";
 
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-6 py-8 lg:flex-row">
+    <div className="flex flex-col gap-6 bg-[#F7FAF2] px-6 py-8 sm:px-10 lg:flex-row lg:px-14">
       {/* Left Workspace Sidebar */}
       <aside className="w-full shrink-0 lg:w-64">
-        <div className="sticky top-24 rounded-xl border border-slate-800 bg-[#0D1424] p-4">
+        <div className="sticky top-24 rounded-2xl border border-[#D4E2C0] bg-white p-4">
           <button
             type="button"
             onClick={onBackHome}
-            className="flex w-full items-center gap-2 rounded-lg border border-slate-800 bg-[#080D1A] px-3 py-2 text-xs font-medium text-slate-300 transition-colors hover:border-slate-700 hover:text-slate-100 cursor-pointer"
+            className="flex w-full items-center gap-2 rounded-xl border border-[#D8E4C7] bg-[#FAFDF7] px-3 py-2 text-xs font-semibold text-[#2E3D1C] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3] cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>All Startup Analyses</span>
           </button>
 
-          <div className="mt-4 border-b border-slate-800 pb-3">
-            <p className="text-[11px] font-medium text-slate-400">Active Evaluation</p>
-            <h1 className="mt-1 font-display text-sm font-semibold text-slate-100 leading-snug">
+          <div className="mt-4 border-b border-[#E6EEDC] pb-3.5">
+            <p className="text-[11px] font-semibold text-[#4F6F1F]">Active Evaluation</p>
+            <h1 className="mt-1 font-display text-sm font-bold text-[#111312] leading-snug">
               {startup.briefJson?.startupTitle || "Startup Analysis"}
             </h1>
-            <p className="mt-1 font-mono text-[11px] text-slate-500 tabular-nums">
+            <p className="mt-1 font-mono text-[11px] text-[#606A59] tabular-nums">
               {completedAgents}/5 agents complete
             </p>
           </div>
@@ -113,10 +113,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                     isActive
-                      ? "bg-indigo-600 text-white"
-                      : "text-slate-300 hover:bg-slate-800/80 hover:text-slate-100"
+                      ? "btn-olive text-white"
+                      : "text-[#3D4637] hover:bg-[#F3F8EB] hover:text-[#111312]"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -127,32 +127,32 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           </nav>
 
           {/* Export Actions */}
-          <div className="mt-6 border-t border-slate-800 pt-4">
-            <p className="text-[11px] font-medium text-slate-400">Export Analysis</p>
+          <div className="mt-6 border-t border-[#E6EEDC] pt-4">
+            <p className="text-[11px] font-semibold text-[#5A6353]">Export Analysis</p>
             <div className="mt-2.5 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => downloadPdfReport(details)}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-3 py-2 text-xs text-slate-200 transition-colors hover:border-indigo-500/50 cursor-pointer"
+                className="flex items-center justify-between rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] px-3 py-2 text-xs font-medium text-[#222B1C] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3]/60 cursor-pointer"
               >
                 <span>Download PDF Report</span>
-                <FileText className="h-3.5 w-3.5 text-indigo-400" />
+                <FileText className="h-3.5 w-3.5 text-[#4F6F1F]" />
               </button>
               <button
                 type="button"
                 onClick={() => downloadCsvReport(details)}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-3 py-2 text-xs text-slate-200 transition-colors hover:border-indigo-500/50 cursor-pointer"
+                className="flex items-center justify-between rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] px-3 py-2 text-xs font-medium text-[#222B1C] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3]/60 cursor-pointer"
               >
                 <span>Download CSV Data</span>
-                <FileSpreadsheet className="h-3.5 w-3.5 text-slate-400" />
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#5A6353]" />
               </button>
               <button
                 type="button"
                 onClick={() => downloadJsonReport(details)}
-                className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#080D1A] px-3 py-2 text-xs text-slate-200 transition-colors hover:border-indigo-500/50 cursor-pointer"
+                className="flex items-center justify-between rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] px-3 py-2 text-xs font-medium text-[#222B1C] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3]/60 cursor-pointer"
               >
                 <span>Download JSON Bundle</span>
-                <Download className="h-3.5 w-3.5 text-slate-400" />
+                <Download className="h-3.5 w-3.5 text-[#5A6353]" />
               </button>
             </div>
           </div>
@@ -162,11 +162,11 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
       {/* Main Content Viewport */}
       <main className="min-w-0 flex-1 space-y-6">
         {failedAgents.length > 0 && (
-          <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 p-4 text-xs text-amber-200">
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
             <p className="font-semibold">
               Partial Analysis Notice ({completedAgents}/5 Specialist Agents Completed)
             </p>
-            <p className="mt-1 text-amber-200/90">
+            <p className="mt-1 text-amber-900">
               {failedAgents.map((a) => `${a.agentName}: ${a.errorMessage || "Failed"}`).join(" · ")}.
               Sections relying on failed agents reflect available evidence without fabricated data.
             </p>
@@ -177,53 +177,53 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           <div className="space-y-6">
             {/* Top 4 Executive KPI Cards */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-5">
-                <p className="text-xs text-slate-400">Startup Validation Score</p>
+              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5">
+                <p className="text-xs font-medium text-[#5A6353]">Startup Validation Score</p>
                 <div className="mt-2 flex items-baseline gap-2">
-                  <span className="font-mono text-3xl font-semibold text-indigo-300 tabular-nums">
+                  <span className="font-mono text-3xl font-bold text-[#4F6F1F] tabular-nums">
                     {report ? report.startupValidationScore.overallScore : "—"}
                   </span>
-                  <span className="font-mono text-xs text-slate-500">/ 100</span>
+                  <span className="font-mono text-xs text-[#6E7866]">/ 100</span>
                 </div>
-                <p className="mt-1.5 text-xs text-slate-300">
+                <p className="mt-1.5 text-xs font-medium text-[#30392A]">
                   {report?.startupValidationScore.verdictLabel || "Pending synthesis"}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-5">
-                <p className="text-xs text-slate-400">Serviceable Obtainable Market</p>
-                <div className="mt-2 font-mono text-2xl font-semibold text-slate-100 tabular-nums">
+              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5">
+                <p className="text-xs font-medium text-[#5A6353]">Serviceable Obtainable Market</p>
+                <div className="mt-2 font-mono text-2xl font-bold text-[#111312] tabular-nums">
                   {market
                     ? market.marketSize.som.valueLabel
                     : report
                     ? `$${report.tamSamSom.somUsdMillions}M`
                     : "Unavailable"}
                 </div>
-                <p className="mt-1.5 text-xs text-slate-400">
+                <p className="mt-1.5 text-xs text-[#5A6353]">
                   {market
                     ? `${market.marketSize.som.classification} · CAGR ${market.growthPotential.cagrEstimatePct}%`
                     : "Market sizing summary"}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-5">
-                <p className="text-xs text-slate-400">Modeled Initial CapEx & Break-Even</p>
-                <div className="mt-2 font-mono text-2xl font-semibold text-slate-100 tabular-nums">
+              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5">
+                <p className="text-xs font-medium text-[#5A6353]">Modeled Initial CapEx & Break-Even</p>
+                <div className="mt-2 font-mono text-2xl font-bold text-[#111312] tabular-nums">
                   {finance ? `$${finance.initialInvestmentUsd.toLocaleString()}` : "Unavailable"}
                 </div>
-                <p className="mt-1.5 text-xs text-slate-400 tabular-nums">
+                <p className="mt-1.5 text-xs text-[#5A6353] tabular-nums">
                   {finance
                     ? `${finance.breakEvenAnalysis.breakEvenCustomers} customers · LTV:CAC ${finance.unitEconomics.ltvCacRatio}x`
                     : "Financial model summary"}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-5">
-                <p className="text-xs text-slate-400">Risk Level & Agent Coverage</p>
-                <div className={`mt-2 font-display text-2xl font-semibold ${riskColor}`}>
+              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-5">
+                <p className="text-xs font-medium text-[#5A6353]">Risk Level & Agent Coverage</p>
+                <div className={`mt-2 font-display text-2xl font-bold ${riskColor}`}>
                   {report?.riskAssessment.overallRiskLevel || "Pending"}
                 </div>
-                <p className="mt-1.5 font-mono text-xs text-slate-400 tabular-nums">
+                <p className="mt-1.5 font-mono text-xs text-[#5A6353] tabular-nums">
                   {completedAgents} of 5 agents completed
                 </p>
               </div>
@@ -231,37 +231,37 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
             {/* Executive Summary + Agent Status Matrix */}
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-              <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-6 xl:col-span-8">
-                <h2 className="font-display text-base font-semibold text-slate-100">
+              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-6 xl:col-span-8">
+                <h2 className="font-display text-base font-bold text-[#111312]">
                   Coordinator Executive Summary
                 </h2>
-                <p className="mt-3 text-sm leading-relaxed text-slate-300">
+                <p className="mt-3 text-sm leading-relaxed text-[#3F4839]">
                   {report?.executiveSummary ||
                     "Executive summary is unavailable for this run."}
                 </p>
 
                 {report && (
-                  <div className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-800 pt-5 md:grid-cols-2">
+                  <div className="mt-6 grid grid-cols-1 gap-5 border-t border-[#E6EEDC] pt-5 md:grid-cols-2">
                     <div>
-                      <h3 className="text-xs font-semibold text-emerald-400">
+                      <h3 className="text-xs font-semibold text-[#3B5914]">
                         Key Opportunities
                       </h3>
-                      <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-300">
+                      <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#464F40]">
                         {report.keyOpportunities.map((opp) => (
                           <li key={opp}>· {opp}</li>
                         ))}
                       </ul>
                     </div>
                     <div>
-                      <h3 className="text-xs font-semibold text-indigo-300">
+                      <h3 className="text-xs font-semibold text-[#2E3D1C]">
                         Top Coordinator Recommendations
                       </h3>
-                      <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-300">
+                      <ul className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-[#464F40]">
                         {report.finalCoordinatorRecommendations.prioritizedActions
                           .slice(0, 4)
                           .map((rec) => (
                             <li key={rec.priority}>
-                              · <span className="font-medium text-slate-100">{rec.action}</span>
+                              · <span className="font-semibold text-[#111312]">{rec.action}</span>
                             </li>
                           ))}
                       </ul>
@@ -270,11 +270,11 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 )}
               </div>
 
-              <div className="rounded-xl border border-slate-800 bg-[#0D1424] p-6 xl:col-span-4">
-                <h2 className="font-display text-base font-semibold text-slate-100">
+              <div className="rounded-2xl border border-[#D4E2C0] bg-white p-6 xl:col-span-4">
+                <h2 className="font-display text-base font-bold text-[#111312]">
                   Agent Completion Status
                 </h2>
-                <div className="mt-4 divide-y divide-slate-800/80">
+                <div className="mt-4 divide-y divide-[#E6EEDC]">
                   {AGENT_METADATA.map((meta) => {
                     const run = agents.find((a) => a.agentKey === meta.key);
                     const ok = run?.status === "completed";
@@ -284,14 +284,14 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                         className="flex items-center justify-between py-3 text-xs"
                       >
                         <div>
-                          <p className="font-medium text-slate-200">{meta.name}</p>
-                          <p className="text-[11px] text-slate-500">
+                          <p className="font-semibold text-[#1C2218]">{meta.name}</p>
+                          <p className="text-[11px] text-[#66705F]">
                             {run?.attemptCount ? `Pass ${run.attemptCount}` : "Not run"}
                           </p>
                         </div>
                         <span
-                          className={`inline-flex items-center gap-1 font-medium ${
-                            ok ? "text-emerald-400" : "text-rose-400"
+                          className={`inline-flex items-center gap-1 font-semibold ${
+                            ok ? "text-[#3B5914]" : "text-rose-700"
                           }`}
                         >
                           {ok ? (
@@ -310,7 +310,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 </div>
 
                 {report && (
-                  <p className="mt-4 border-t border-slate-800 pt-3 text-[11px] leading-relaxed text-slate-400">
+                  <p className="mt-4 border-t border-[#E6EEDC] pt-3 text-[11px] leading-relaxed text-[#5E6857]">
                     {report.startupValidationScore.disclaimer}
                   </p>
                 )}
