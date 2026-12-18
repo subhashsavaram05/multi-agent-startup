@@ -5,6 +5,7 @@ import {
   downloadCsvReport,
   downloadJsonReport,
   downloadPdfReport,
+  downloadServerMarkdown,
 } from "../utils/exportReport";
 
 interface FullReportViewProps {
@@ -83,9 +84,37 @@ export const FullReportView: React.FC<FullReportViewProps> = ({ details }) => {
         </div>
       ),
     },
-    { id: 6, title: "06. Competitor Analysis", content: <p>{report.competitorAnalysis}</p> },
+    {
+      id: 6,
+      title: "06. Competitor Analysis",
+      content: (
+        <div className="space-y-3">
+          <p>{report.competitorAnalysis}</p>
+          {report.competitorGapSummary && (
+            <div className="rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] p-4 text-xs leading-relaxed text-[#333D2B]">
+              <p className="font-semibold text-[#2E460F]">Integrated Competitor Gap Summary</p>
+              <p className="mt-1">{report.competitorGapSummary}</p>
+            </div>
+          )}
+        </div>
+      ),
+    },
     { id: 7, title: "07. Customer Personas", content: <p>{report.customerPersonas}</p> },
-    { id: 8, title: "08. Customer Pain Points", content: <p>{report.customerPainPoints}</p> },
+    {
+      id: 8,
+      title: "08. Customer Pain Points",
+      content: (
+        <div className="space-y-3">
+          <p>{report.customerPainPoints}</p>
+          {report.ideaValidationSummary && (
+            <div className="rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] p-4 text-xs leading-relaxed text-[#333D2B]">
+              <p className="font-semibold text-[#2E460F]">Integrated Idea Validation Summary</p>
+              <p className="mt-1">{report.ideaValidationSummary}</p>
+            </div>
+          )}
+        </div>
+      ),
+    },
     {
       id: 9,
       title: "09. Product and MVP Blueprint",
@@ -103,7 +132,21 @@ export const FullReportView: React.FC<FullReportViewProps> = ({ details }) => {
       content: <p>{report.salesAndMarketingStrategy}</p>,
     },
     { id: 13, title: "13. Revenue Model", content: <p>{report.revenueModel}</p> },
-    { id: 14, title: "14. Financial Analysis", content: <p>{report.financialAnalysis}</p> },
+    {
+      id: 14,
+      title: "14. Financial Analysis",
+      content: (
+        <div className="space-y-3">
+          <p>{report.financialAnalysis}</p>
+          {report.scenarioAnalysisSummary && (
+            <div className="rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] p-4 text-xs leading-relaxed text-[#333D2B]">
+              <p className="font-semibold text-[#2E460F]">Integrated Scenario Analysis Summary</p>
+              <p className="mt-1">{report.scenarioAnalysisSummary}</p>
+            </div>
+          )}
+        </div>
+      ),
+    },
     { id: 15, title: "15. Break-Even Analysis", content: <p>{report.breakEvenAnalysis}</p> },
     {
       id: 16,
@@ -287,6 +330,14 @@ export const FullReportView: React.FC<FullReportViewProps> = ({ details }) => {
           </button>
           <button
             type="button"
+            onClick={() => void downloadServerMarkdown(details.startup.id, "final_report")}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C7D9AE] bg-white px-3 py-1.5 text-xs font-semibold text-[#2E460F] hover:bg-[#F3F8EB] cursor-pointer"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>Markdown</span>
+          </button>
+          <button
+            type="button"
             onClick={() => downloadCsvReport(details)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#C7D9AE] bg-white px-3 py-1.5 text-xs font-semibold text-[#2E460F] hover:bg-[#F3F8EB] cursor-pointer"
           >
@@ -352,6 +403,41 @@ export const FullReportView: React.FC<FullReportViewProps> = ({ details }) => {
           );
         })}
       </div>
+      {/* Preserved Agent Highlights & Missing Information */}
+      {((report.preservedAgentHighlights && report.preservedAgentHighlights.length > 0) ||
+        (report.missingInformationAndEvidenceGaps &&
+          report.missingInformationAndEvidenceGaps.length > 0)) && (
+        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+          {report.preservedAgentHighlights && report.preservedAgentHighlights.length > 0 && (
+            <section className="rounded-2xl border border-[#D4E2C0] bg-white p-6">
+              <h3 className="font-display text-sm font-bold text-[#111312]">
+                Preserved Individual Agent Highlights
+              </h3>
+              <div className="mt-3 divide-y divide-[#E6EEDC] text-xs">
+                {report.preservedAgentHighlights.map((item) => (
+                  <div key={item.agentName} className="py-2.5 first:pt-0 last:pb-0">
+                    <p className="font-semibold text-[#2E460F]">{item.agentName}</p>
+                    <p className="mt-0.5 leading-relaxed text-[#3F4839]">{item.keyTakeaway}</p>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {report.missingInformationAndEvidenceGaps &&
+            report.missingInformationAndEvidenceGaps.length > 0 && (
+              <section className="rounded-2xl border border-[#D4E2C0] bg-white p-6">
+                <h3 className="font-display text-sm font-bold text-[#111312]">
+                  Missing Information &amp; Evidence Gaps
+                </h3>
+                <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-[#3F4839]">
+                  {report.missingInformationAndEvidenceGaps.map((gapItem) => (
+                    <li key={gapItem}>· {gapItem}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+        </div>
+      )}
     </div>
   );
 };

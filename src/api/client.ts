@@ -1,4 +1,15 @@
-import type { AgentMode, StartupDetailsResponse, StartupRecord } from "../types/analysis";
+import type {
+  AgentMode,
+  MarkdownReportKey,
+  MarkdownReportResponse,
+  RefinementPreviewResponse,
+  RefinementSubmitResponse,
+  RefinePayload,
+  StartupDetailsResponse,
+  StartupRecord,
+  StartupVersionSnapshot,
+  StartupVersionSummary,
+} from "../types/analysis";
 
 export interface HealthResponse {
   status: string;
@@ -14,6 +25,9 @@ export interface AnalyzePayload {
   targetLocation?: string;
   budget?: string;
   targetCustomer?: string;
+  pricing?: string;
+  businessModel?: string;
+  productsAndServices?: string;
   selectedAgent?: AgentMode;
 }
 
@@ -72,4 +86,63 @@ export async function deleteStartupAnalysis(startupId: string): Promise<void> {
     method: "DELETE",
   });
   await parseResponse<{ deleted: boolean }>(res);
+}
+
+export async function previewRefinement(
+  startupId: string,
+  payload: RefinePayload
+): Promise<RefinementPreviewResponse> {
+  const res = await fetch(`/api/startup/${encodeURIComponent(startupId)}/refine/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<RefinementPreviewResponse>(res);
+}
+
+export async function submitRefinement(
+  startupId: string,
+  payload: RefinePayload
+): Promise<RefinementSubmitResponse> {
+  const res = await fetch(`/api/startup/${encodeURIComponent(startupId)}/refine`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseResponse<RefinementSubmitResponse>(res);
+}
+
+export async function fetchStartupVersions(
+  startupId: string
+): Promise<StartupVersionSummary[]> {
+  const res = await fetch(`/api/startup/${encodeURIComponent(startupId)}/versions`);
+  const data = await parseResponse<{ startupId: string; versions: StartupVersionSummary[] }>(res);
+  return data.versions;
+}
+
+export async function fetchStartupVersionSnapshot(
+  startupId: string,
+  versionNumber: number
+): Promise<StartupVersionSnapshot> {
+  const res = await fetch(
+    `/api/startup/${encodeURIComponent(startupId)}/versions/${encodeURIComponent(String(versionNumber))}`
+  );
+  return parseResponse<StartupVersionSnapshot>(res);
+}
+
+export async function fetchMarkdownReport(
+  startupId: string,
+  reportKey: MarkdownReportKey
+): Promise<MarkdownReportResponse> {
+  const res = await fetch(
+    `/api/startup/${encodeURIComponent(startupId)}/markdown/${encodeURIComponent(reportKey)}`
+  );
+  return parseResponse<MarkdownReportResponse>(res);
+}
+
+export function getMarkdownDownloadUrl(
+  startupId: string,
+  reportKey: MarkdownReportKey
+): string {
+  return `/api/startup/${encodeURIComponent(startupId)}/markdown/${encodeURIComponent(reportKey)}?download=1`;
 }

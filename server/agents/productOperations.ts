@@ -8,6 +8,7 @@ import { generateStructuredJson } from "../services/geminiService.ts";
 const PRODUCT_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
+    executiveSummary: { type: "string" },
     productConcept: { type: "string" },
     proposedSolution: { type: "string" },
     coreFeatures: {
@@ -121,8 +122,10 @@ const PRODUCT_JSON_SCHEMA: Record<string, unknown> = {
       },
       required: ["appName", "tagline", "userFlowSteps", "screens"],
     },
+    conclusion: { type: "string" },
   },
   required: [
+    "executiveSummary",
     "productConcept",
     "proposedSolution",
     "coreFeatures",
@@ -134,16 +137,19 @@ const PRODUCT_JSON_SCHEMA: Record<string, unknown> = {
     "implementationChallenges",
     "scalabilityPlan",
     "prototypeConcept",
+    "conclusion",
   ],
 };
 
 export async function runProductOperationsAgent(
   brief: StartupBrief,
   rawIdea: string,
-  refinementFeedback?: string
+  refinementFeedback?: string,
+  timeoutMs?: number
 ): Promise<ProductOperationsOutput> {
   const systemInstruction = `You are the Product & Operations Agent at NextGents, a Principal Product Architect and Technical COO.
 Design a concrete, buildable product & operations blueprint specific to the startup idea:
+0. executiveSummary (2-4 sentences summarizing the MVP scope, build timeline, and operational approach)
 1. Product/service concept and proposed solution
 2. 6-8 prioritized core features (Must-Have MVP, Phase 2, Future)
 3. Sharp unique value proposition
@@ -152,7 +158,8 @@ Design a concrete, buildable product & operations blueprint specific to the star
 6. 3-4 phase development roadmap
 7. Required team roles, operational workflow, and external dependencies
 8. Implementation challenges and scalability plan
-9. An interactive prototypeConcept with 4-5 clear userFlowSteps and 4 realistic main screens (each with screenId, title, purpose, 3-5 keyElements, primaryAction, and 2-3 sampleMetrics) so the frontend can render a clickable MVP preview.`;
+9. An interactive prototypeConcept with 4-5 clear userFlowSteps and 4 realistic main screens (each with screenId, title, purpose, 3-5 keyElements, primaryAction, and 2-3 sampleMetrics) so the frontend can render a clickable MVP preview
+10. conclusion (concise closing summary of execution readiness and key technical decision).`;
 
   const prompt = `Startup Title: ${brief.startupTitle}
 Raw User Idea: ${rawIdea}
@@ -160,7 +167,7 @@ Core Problem: ${brief.coreProblem}
 Proposed Offering: ${brief.proposedOffering}
 Budget Constraint Note: ${brief.budgetConstraintNote}
 Target Customer: ${brief.inferredTargetCustomer}
-${refinementFeedback ? `\nCOORDINATOR REFINEMENT REQUEST:\n${refinementFeedback}\nAddress every point requested above.` : ""}`;
+${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdate impacted product and operations sections while preserving unaffected prior decisions.` : ""}`;
 
   return generateStructuredJson({
     agentLabel: "Product & Operations Agent",
@@ -169,5 +176,6 @@ ${refinementFeedback ? `\nCOORDINATOR REFINEMENT REQUEST:\n${refinementFeedback}
     jsonSchema: PRODUCT_JSON_SCHEMA,
     zodSchema: ProductOperationsOutputSchema,
     thinkingLevel: "medium",
+    timeoutMs,
   });
 }

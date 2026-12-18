@@ -2,14 +2,22 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { config } from "./server/config.ts";
-import { AnalyzeStartupRequestSchema } from "./server/schemas/startup.ts";
 import {
+  AnalyzeStartupRequestSchema,
+  RefineStartupRequestSchema,
+} from "./server/schemas/startup.ts";
+import {
+  getMarkdownReport,
   getRecentStartups,
   getStartupAgents,
   getStartupDetails,
   getStartupReport,
+  getStartupVersion,
+  getStartupVersions,
+  previewStartupRefinement,
   removeStartup,
   startStartupAnalysis,
+  startStartupRefinement,
 } from "./server/services/analysisService.ts";
 
 async function createServer() {
@@ -101,6 +109,90 @@ async function createServer() {
       status: result.startup.status,
       report: result.report,
     });
+  });
+
+  // Iterative refinement impact preview (zero-LLM, deterministic)
+  app.post("/api/startup/:startupId/refine/preview", (req, res) => {
+    const parsed = RefineStartupRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || "Invalid refinement payload.",
+        issues: parsed.error.issues,
+      });
+      return;
+    }
+    const result = previewStartupRefinement(req.params.startupId, parsed.data);
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result.data);
+  });
+
+  // Apply iterative refinement (regenerates only affected agents + Coordinator)
+  app.post("/api/startup/:startupId/refine", (req, res) => {
+    if (!config.geminiApiKey) {
+      res.status(400).json({
+        error:
+          "GEMINI_API_KEY is not configured in server environment variables. Set it in Settings > Secrets to run refinement.",
+      });
+      return;
+    }
+    const parsed = RefineStartupRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message || "Invalid refinement payload.",
+        issues: parsed.error.issues,
+      });
+      return;
+    }
+    const result = startStartupRefinement(req.params.startupId, parsed.data);
+    if (result.status !== 202) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(202).json(result.data);
+  });
+
+  // Version history endpoints
+  app.get("/api/startup/:startupId/versions", (req, res) => {
+    const versions = getStartupVersions(req.params.startupId);
+    if (!versions) {
+      res.status(404).json({ error: "Startup analysis not found." });
+      return;
+    }
+    res.json({ startupId: req.params.startupId, versions });
+  });
+
+  app.get("/api/startup/:startupId/versions/:versionNumber", (req, res) => {
+    const parsedNum = Number(req.params.versionNumber);
+    if (!Number.isInteger(parsedNum) || parsedNum < 1) {
+      res.status(400).json({ error: "Version number must be a positive integer." });
+      return;
+    }
+    const snapshot = getStartupVersion(req.params.startupId, parsedNum);
+    if (!snapshot) {
+      res.status(404).json({ error: "Version snapshot not found." });
+      return;
+    }
+    res.json(snapshot);
+  });
+
+  // Markdown report retrieval & download
+  app.get("/api/startup/:startupId/markdown/:reportKey", (req, res) => {
+    const result = getMarkdownReport(req.params.startupId, req.params.reportKey);
+    if (result.status !== 200) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    if (req.query.download === "1") {
+      const safeName = result.data.filename.replace(/[^a-z0-9.-]/gi, "");
+      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+      res.send(result.data.markdown);
+      return;
+    }
+    res.json(result.data);
   });
 
   app.delete("/api/startup/:startupId", (req, res) => {

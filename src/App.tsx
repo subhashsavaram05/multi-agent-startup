@@ -257,12 +257,16 @@ export default function App() {
 
           {view === "dashboard" && activeDetails && (
             <DashboardWorkspace
-              key={activeDetails.startup.id}
+              key={`${activeDetails.startup.id}-v${activeDetails.startup.currentVersion ?? 1}`}
               details={activeDetails}
               onBackHome={() => {
                 setView("landing");
                 syncBrowserPath("landing");
                 void loadSavedStartups();
+              }}
+              onRefinementStarted={() => {
+                setView("progress");
+                window.scrollTo({ top: 0, behavior: "smooth" });
               }}
             />
           )}

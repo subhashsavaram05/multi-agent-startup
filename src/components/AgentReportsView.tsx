@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { AlertCircle, CheckCircle2, Clock } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2, Clock, Download, FileText } from "lucide-react";
+import { fetchMarkdownReport } from "../api/client";
 import {
   AGENT_METADATA,
   type AgentKey,
@@ -10,23 +11,89 @@ import {
   type ProductOperationsOutput,
   type SalesMarketingOutput,
 } from "../types/analysis";
+import { downloadMarkdownText, downloadServerMarkdown } from "../utils/exportReport";
+import { MarkdownViewer } from "./MarkdownViewer";
 
 interface AgentReportsViewProps {
   agents: AgentRunRecord[];
+  startupId?: string;
   lockedAgentKey?: AgentKey;
 }
 
 export const AgentReportsView: React.FC<AgentReportsViewProps> = ({
   agents,
+  startupId,
   lockedAgentKey,
 }) => {
   const [selectedKey, setSelectedKey] = useState<AgentKey>(
     lockedAgentKey ?? "market_research"
   );
-  const effectiveKey = lockedAgentKey ?? selectedKey;
+  const [viewMode, setViewMode] = useState<"structured" | "markdown">("structured");
+  const [mdContent, setMdContent] = useState<string>("");
+  const [mdFilename, setMdFilename] = useState<string>("agent-report.md");
+  const [mdLoading, setMdLoading] = useState(false);
+  const [mdError, setMdError] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
+  const effectiveKey = lockedAgentKey ?? selectedKey;
   const activeRun = agents.find((a) => a.agentKey === effectiveKey);
   const activeMeta = AGENT_METADATA.find((m) => m.key === effectiveKey)!;
+
+  useEffect(() => {
+    setMdError(null);
+    if (viewMode !== "markdown") return;
+    if (!activeRun?.outputJson) {
+      setMdContent("");
+      return;
+    }
+    if (activeRun.markdownReport) {
+      setMdContent(activeRun.markdownReport);
+      setMdFilename(`${effectiveKey.replace(/_/g, "-")}-report.md`);
+      setMdLoading(false);
+      return;
+    }
+    if (!startupId) {
+      setMdContent("");
+      setMdError("Markdown report is not available for this agent.");
+      return;
+    }
+
+    let cancelled = false;
+    setMdLoading(true);
+    fetchMarkdownReport(startupId, effectiveKey)
+      .then((res) => {
+        if (cancelled) return;
+        setMdContent(res.markdown);
+        setMdFilename(res.filename);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setMdError(err instanceof Error ? err.message : "Could not load Markdown report.");
+      })
+      .finally(() => {
+        if (!cancelled) setMdLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, effectiveKey, activeRun?.markdownReport, activeRun?.outputJson, startupId]);
+
+  const handleDownloadMd = async () => {
+    if (!activeRun?.outputJson) return;
+    setDownloading(true);
+    try {
+      if (startupId) {
+        await downloadServerMarkdown(startupId, effectiveKey);
+      } else if (activeRun.markdownReport) {
+        downloadMarkdownText(
+          activeRun.markdownReport,
+          `${effectiveKey.replace(/_/g, "-")}-report.md`
+        );
+      }
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -48,7 +115,7 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({
               }`}
             >
               <span>{meta.name}</span>
-              {run?.status === "completed" ? (
+              {run?.status === "completed" || run?.status === "preserved" ? (
                 <CheckCircle2
                   className={`h-3.5 w-3.5 ${isSelected ? "text-[#DCECC4]" : "text-[#4F6F1F]"}`}
                 />
@@ -74,13 +141,58 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({
             </h2>
             <p className="mt-0.5 text-xs text-[#5A6353]">{activeMeta.focus}</p>
           </div>
-          <div className="font-mono text-xs text-[#5A6353] tabular-nums">
-            Status: <span className="capitalize font-semibold text-[#111312]">{activeRun?.status ?? "unknown"}</span>
-            {activeRun?.attemptCount ? ` · Attempts: ${activeRun.attemptCount}` : ""}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="font-mono text-xs text-[#5A6353] tabular-nums">
+              Status:{" "}
+              <span className="font-semibold capitalize text-[#111312]">
+                {activeRun?.status ?? "unknown"}
+              </span>
+              {activeRun?.attemptCount ? ` · Attempts: ${activeRun.attemptCount}` : ""}
+            </div>
+            {activeRun?.outputJson !== null && activeRun?.outputJson !== undefined && (
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-[#C7D9AE] bg-[#FAFDF7] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("structured")}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      viewMode === "structured"
+                        ? "btn-olive text-white"
+                        : "text-[#3D4637] hover:text-[#111312]"
+                    }`}
+                  >
+                    Structured
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("markdown")}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      viewMode === "markdown"
+                        ? "btn-olive text-white"
+                        : "text-[#3D4637] hover:text-[#111312]"
+                    }`}
+                  >
+                    <FileText className="h-3 w-3" />
+                    <span>Markdown</span>
+                  </button>
+                </div>
+                {viewMode === "structured" && (
+                  <button
+                    type="button"
+                    disabled={downloading}
+                    onClick={handleDownloadMd}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#C7D9AE] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#2E460F] hover:bg-[#F3F8EB] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>{downloading ? "Saving..." : "Download .md"}</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        {activeRun?.status === "failed" || !activeRun?.outputJson ? (
+        {!activeRun?.outputJson || (activeRun.status === "failed" && !activeRun.outputJson) ? (
           <div className="mt-5 rounded-xl border border-rose-300 bg-rose-50 p-5">
             <p className="text-sm font-semibold text-rose-950">
               Agent Output Unavailable
@@ -89,6 +201,16 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({
               {activeRun?.errorMessage ||
                 "This specialist agent has not produced a completed output for this run."}
             </p>
+          </div>
+        ) : viewMode === "markdown" ? (
+          <div className="mt-5">
+            <MarkdownViewer
+              markdown={mdContent}
+              filename={mdFilename}
+              title={`${activeMeta.name} Report`}
+              loading={mdLoading}
+              error={mdError}
+            />
           </div>
         ) : (
           <div className="mt-6">

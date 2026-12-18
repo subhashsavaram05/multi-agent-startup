@@ -32,10 +32,33 @@ export const AnalyzeStartupRequestSchema = z.object({
   targetLocation: z.string().trim().max(120).optional().default(""),
   budget: z.string().trim().max(120).optional().default(""),
   targetCustomer: z.string().trim().max(240).optional().default(""),
+  pricing: z.string().trim().max(300).optional().default(""),
+  businessModel: z.string().trim().max(300).optional().default(""),
+  productsAndServices: z.string().trim().max(600).optional().default(""),
   selectedAgent: z.enum(AGENT_MODES).optional().default("coordinator"),
 });
 
 export type AnalyzeStartupRequest = z.infer<typeof AnalyzeStartupRequestSchema>;
+
+export const RefineStartupRequestSchema = z.object({
+  idea: z
+    .string()
+    .trim()
+    .min(15, "Startup idea must be at least 15 characters.")
+    .max(5000, "Startup idea description must be under 5,000 characters.")
+    .optional(),
+  industry: z.string().trim().max(120).optional(),
+  targetLocation: z.string().trim().max(120).optional(),
+  budget: z.string().trim().max(120).optional(),
+  targetCustomer: z.string().trim().max(240).optional(),
+  pricing: z.string().trim().max(300).optional(),
+  businessModel: z.string().trim().max(300).optional(),
+  productsAndServices: z.string().trim().max(600).optional(),
+  changeNotes: z.string().trim().max(1000).optional().default(""),
+  regenerateAgents: z.array(z.enum(AGENT_KEYS)).max(5).optional(),
+});
+
+export type RefineStartupRequest = z.infer<typeof RefineStartupRequestSchema>;
 
 export const StartupBriefSchema = z.object({
   startupTitle: z.string(),
@@ -59,7 +82,64 @@ export const MarketSizeTierSchema = z.object({
   classification: z.enum(["Verified Research", "Estimate", "Assumption"]),
 });
 
+export const CompetitorGapAnalysisSchema = z.object({
+  overview: z.string(),
+  comparisonMatrix: z.array(
+    z.object({
+      competitorName: z.string(),
+      competitorType: z.enum(["Direct", "Indirect"]),
+      pricing: z.string(),
+      keyFeatures: z.array(z.string()),
+      targetCustomers: z.string(),
+      primaryStrength: z.string(),
+      primaryWeakness: z.string(),
+    })
+  ),
+  underservedNeeds: z.array(
+    z.object({
+      need: z.string(),
+      affectedSegment: z.string(),
+      whyCompetitorsMissIt: z.string(),
+      severity: z.enum(["High", "Medium", "Low"]),
+    })
+  ),
+  marketGaps: z.array(
+    z.object({
+      gapTitle: z.string(),
+      description: z.string(),
+      opportunitySizeNote: z.string(),
+      evidenceBasis: z.string(),
+    })
+  ),
+  competitiveAdvantages: z.array(z.string()),
+  differentiatingFeatures: z.array(
+    z.object({
+      feature: z.string(),
+      solvesGap: z.string(),
+      competitorComparison: z.string(),
+      priority: z.enum(["Core MVP", "Near-Term", "Differentiator"]),
+    })
+  ),
+  strategicRecommendations: z.array(
+    z.object({
+      recommendation: z.string(),
+      rationale: z.string(),
+      horizon: z.string(),
+    })
+  ),
+  researchSources: z.array(
+    z.object({
+      source: z.string(),
+      type: z.enum(["Public Category Knowledge", "Industry Analog", "Requires Verification"]),
+      note: z.string(),
+    })
+  ),
+});
+
+export type CompetitorGapAnalysis = z.infer<typeof CompetitorGapAnalysisSchema>;
+
 export const MarketResearchOutputSchema = z.object({
+  executiveSummary: z.string().optional(),
   industryOverview: z.string(),
   marketSize: z.object({
     tam: MarketSizeTierSchema,
@@ -84,6 +164,10 @@ export const MarketResearchOutputSchema = z.object({
   competitors: z.array(
     z.object({
       name: z.string(),
+      competitorType: z.enum(["Direct", "Indirect"]).optional(),
+      productsAndServices: z.string().optional(),
+      keyFeatures: z.array(z.string()).optional(),
+      targetCustomers: z.string().optional(),
       positioning: z.string(),
       strengths: z.array(z.string()),
       weaknesses: z.array(z.string()),
@@ -93,15 +177,105 @@ export const MarketResearchOutputSchema = z.object({
       confidenceNote: z.string(),
     })
   ),
+  competitorGapAnalysis: CompetitorGapAnalysisSchema.optional(),
   entryOpportunities: z.array(z.string()),
   marketThreats: z.array(z.string()),
   dataLimitationsAndSources: z.string(),
+  conclusion: z.string().optional(),
 });
 
 export type MarketResearchOutput = z.infer<typeof MarketResearchOutputSchema>;
 
 // Agent 2: Customer Research
+export const StartupIdeaValidationSchema = z.object({
+  genuineProblemAssessment: z.object({
+    verdict: z.enum([
+      "Plausible Problem (Needs Evidence)",
+      "Unvalidated Hypothesis",
+      "Weak / Low-Urgency Signal",
+    ]),
+    summary: z.string(),
+    whyItMatters: z.string(),
+    evidenceDisclaimer: z.string(),
+  }),
+  targetCustomerAnalysis: z.object({
+    primaryBuyer: z.string(),
+    endUser: z.string(),
+    earlyAdopterProfile: z.string(),
+    reachabilityNote: z.string(),
+  }),
+  problemSeverityAndFrequency: z.array(
+    z.object({
+      problem: z.string(),
+      severityScore: z.number().min(1).max(10),
+      frequency: z.string(),
+      impactOfInaction: z.string(),
+      currentAlternative: z.string(),
+    })
+  ),
+  existingAlternatives: z.array(
+    z.object({
+      alternative: z.string(),
+      type: z.enum(["Direct Competitor", "Indirect Tool", "Manual Workaround", "Status Quo"]),
+      strengths: z.string(),
+      limitations: z.string(),
+      switchingFriction: z.enum(["High", "Medium", "Low"]),
+    })
+  ),
+  willingnessToPayAssessment: z.object({
+    summary: z.string(),
+    pricingSensitivity: z.enum(["High", "Moderate", "Low"]),
+    validationStatus: z.enum(["Hypothesis — Unproven", "Analog-Supported Hypothesis"]),
+    keySignalsToTest: z.array(z.string()),
+  }),
+  problemSolutionFit: z.object({
+    fitRating: z.enum([
+      "Strong Hypothesis (Unverified)",
+      "Moderate Hypothesis",
+      "Early Hypothesis",
+    ]),
+    summary: z.string(),
+    keyAssumptions: z.array(z.string()),
+    biggestFitRisk: z.string(),
+  }),
+  productMarketFitAssumptions: z.array(
+    z.object({
+      assumption: z.string(),
+      riskLevel: z.enum(["High", "Medium", "Low"]),
+      howToTest: z.string(),
+      falsificationCriteria: z.string(),
+    })
+  ),
+  criticalAssumptions: z.array(
+    z.object({
+      assumption: z.string(),
+      category: z.string(),
+      riskLevel: z.enum(["High", "Medium", "Low"]),
+      validationPriority: z.number().int().min(1).max(10),
+    })
+  ),
+  majorBusinessRisks: z.array(
+    z.object({
+      risk: z.string(),
+      category: z.string(),
+      severity: z.enum(["High", "Medium", "Low"]),
+      mitigation: z.string(),
+    })
+  ),
+  evidenceGaps: z.array(
+    z.object({
+      gap: z.string(),
+      whyItMatters: z.string(),
+      howToGatherEvidence: z.string(),
+    })
+  ),
+  recommendations: z.array(z.string()),
+});
+
+export type StartupIdeaValidation = z.infer<typeof StartupIdeaValidationSchema>;
+
 export const CustomerResearchOutputSchema = z.object({
+  executiveSummary: z.string().optional(),
   targetSegments: z.array(
     z.object({
       segmentName: z.string(),
@@ -125,6 +299,7 @@ export const CustomerResearchOutputSchema = z.object({
     z.object({
       pain: z.string(),
       severityScore: z.number().min(1).max(10),
+      frequency: z.string().optional(),
       currentWorkaround: z.string(),
     })
   ),
@@ -153,12 +328,15 @@ export const CustomerResearchOutputSchema = z.object({
       timeline: z.string(),
     })
   ),
+  startupIdeaValidation: StartupIdeaValidationSchema.optional(),
+  conclusion: z.string().optional(),
 });
 
 export type CustomerResearchOutput = z.infer<typeof CustomerResearchOutputSchema>;
 
 // Agent 3: Product & Operations
 export const ProductOperationsOutputSchema = z.object({
+  executiveSummary: z.string().optional(),
   productConcept: z.string(),
   proposedSolution: z.string(),
   coreFeatures: z.array(
@@ -224,12 +402,14 @@ export const ProductOperationsOutputSchema = z.object({
       })
     ),
   }),
+  conclusion: z.string().optional(),
 });
 
 export type ProductOperationsOutput = z.infer<typeof ProductOperationsOutputSchema>;
 
 // Agent 4: Sales & Marketing
 export const SalesMarketingOutputSchema = z.object({
+  executiveSummary: z.string().optional(),
   brandPositioning: z.string(),
   marketingStrategy: z.string(),
   acquisitionStrategy: z.string(),
@@ -284,12 +464,49 @@ export const SalesMarketingOutputSchema = z.object({
       cta: z.string(),
     })
   ),
+  conclusion: z.string().optional(),
 });
 
 export type SalesMarketingOutput = z.infer<typeof SalesMarketingOutputSchema>;
 
 // Agent 5: Financial & Risk
+export const DetailedScenarioItemSchema = z.object({
+  label: z.enum(["Optimistic", "Realistic", "Pessimistic"]),
+  estimatedCustomers: z.number().int().nonnegative(),
+  arpuMonthlyUsd: z.number().nonnegative(),
+  grossMarginPct: z.number().min(0).max(100),
+  monthlyRevenueUsd: z.number().nonnegative(),
+  cogsMonthlyUsd: z.number().nonnegative(),
+  grossProfitMonthlyUsd: z.number(),
+  operatingExpensesMonthlyUsd: z.number().nonnegative(),
+  marketingExpensesMonthlyUsd: z.number().nonnegative(),
+  netProfitMonthlyUsd: z.number(),
+  breakEvenCustomers: z.number().int().nonnegative(),
+  breakEvenMonths: z.number().nonnegative().nullable(),
+  breakEvenSummary: z.string(),
+  year1RevenueUsd: z.number().nonnegative(),
+  year1CostsUsd: z.number().nonnegative(),
+  year1NetUsd: z.number(),
+  assumptions: z.array(z.string()),
+  financialRisks: z.array(z.string()),
+});
+
+export type DetailedScenarioItem = z.infer<typeof DetailedScenarioItemSchema>;
+
+export const DetailedScenarioAnalysisSchema = z.object({
+  optimistic: DetailedScenarioItemSchema,
+  realistic: DetailedScenarioItemSchema,
+  pessimistic: DetailedScenarioItemSchema,
+  comparisonSummary: z.string(),
+  keySensitivityDrivers: z.array(z.string()),
+  recommendations: z.array(z.string()),
+  methodologyDisclaimer: z.string(),
+});
+
+export type DetailedScenarioAnalysis = z.infer<typeof DetailedScenarioAnalysisSchema>;
+
 export const FinancialRiskOutputSchema = z.object({
+  executiveSummary: z.string().optional(),
   initialInvestmentUsd: z.number().nonnegative(),
   startupCosts: z.array(
     z.object({
@@ -384,7 +601,9 @@ export const FinancialRiskOutputSchema = z.object({
       mitigation: z.string(),
     })
   ),
+  detailedScenarioAnalysis: DetailedScenarioAnalysisSchema.optional(),
   explicitAssumptions: z.array(z.string()),
+  conclusion: z.string().optional(),
 });
 
 export type FinancialRiskOutput = z.infer<typeof FinancialRiskOutputSchema>;
@@ -475,9 +694,44 @@ export const CoordinatorReportSchema = z.object({
   contradictionsAndGapsResolved: z.array(z.string()),
   keyOpportunities: z.array(z.string()),
   limitationsNotice: z.string(),
+  competitorGapSummary: z.string().optional(),
+  scenarioAnalysisSummary: z.string().optional(),
+  ideaValidationSummary: z.string().optional(),
+  preservedAgentHighlights: z
+    .array(
+      z.object({
+        agentName: z.string(),
+        keyTakeaway: z.string(),
+      })
+    )
+    .optional(),
+  missingInformationAndEvidenceGaps: z.array(z.string()).optional(),
 });
 
 export type CoordinatorReport = z.infer<typeof CoordinatorReportSchema>;
+
+export interface FieldDiff {
+  field: string;
+  label: string;
+  previous: string;
+  next: string;
+}
+
+export interface StartupVersionSummary {
+  versionNumber: number;
+  changeSummary: string;
+  changedFields: FieldDiff[];
+  affectedAgents: AgentKey[];
+  preservedAgents: AgentKey[];
+  validationScore: number | null;
+  createdAt: string;
+}
+
+export interface StartupVersionSnapshot extends StartupVersionSummary {
+  startup: StartupRecord;
+  agents: AgentRunRecord[];
+  report: CoordinatorReport | null;
+}
 
 export interface StartupRecord {
   id: string;
@@ -486,7 +740,11 @@ export interface StartupRecord {
   targetLocation: string;
   budget: string;
   targetCustomer: string;
+  pricing: string;
+  businessModel: string;
+  productsAndServices: string;
   selectedAgent: AgentMode;
+  currentVersion: number;
   status: "pending" | "running" | "completed" | "partial" | "failed";
   coordinatorStatus: string;
   coordinatorStage: string;
@@ -501,9 +759,10 @@ export interface AgentRunRecord {
   startupId: string;
   agentKey: AgentKey;
   agentName: string;
-  status: "pending" | "running" | "refining" | "completed" | "failed";
+  status: "pending" | "running" | "refining" | "completed" | "failed" | "preserved";
   attemptCount: number;
   outputJson: unknown | null;
+  markdownReport: string | null;
   errorMessage: string | null;
   startedAt: string | null;
   completedAt: string | null;

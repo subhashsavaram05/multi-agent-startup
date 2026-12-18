@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock, Loader2, RefreshCw, XCircle } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
 import { fetchStartupDetails } from "../api/client";
 import { AGENT_METADATA, type StartupDetailsResponse } from "../types/analysis";
 
@@ -90,16 +99,34 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
   const activeSingleMeta = isSingleAgent ? visibleAgentMeta[0] : null;
   const totalAgents = visibleAgentMeta.length;
 
-  const completedCount = agents.filter((a) => a.status === "completed").length;
+  const currentVersion = startup?.currentVersion ?? 1;
+  const isRefinement = currentVersion > 1;
+  const preservedCount = agents.filter((a) => a.status === "preserved").length;
+  const completedCount = agents.filter(
+    (a) => a.status === "completed" || a.status === "preserved"
+  ).length;
   const failedCount = agents.filter((a) => a.status === "failed").length;
   const isFinished =
     startup?.status === "completed" ||
     startup?.status === "partial" ||
     startup?.status === "failed";
   const hasReport =
-    Boolean(details?.report) || (isSingleAgent && startup?.status === "completed");
+    Boolean(details?.report) ||
+    (isSingleAgent && (startup?.status === "completed" || startup?.status === "partial"));
 
-  const stages = isSingleAgent
+  const stages = isRefinement
+    ? isSingleAgent
+      ? [
+          {
+            key: "refining",
+            label: `01. Refining ${activeSingleMeta?.shortName ?? "Agent"}`,
+          },
+        ]
+      : [
+          { key: "refining", label: "01. Regenerating Affected Agents" },
+          { key: "synthesizing", label: "02. Re-Synthesizing Report" },
+        ]
+    : isSingleAgent
     ? [
         { key: "structuring", label: "01. Structuring Idea" },
         {
@@ -108,6 +135,13 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
         },
       ]
     : COORDINATOR_STAGES;
+
+  const stageGridClass =
+    stages.length === 1
+      ? "sm:grid-cols-1 max-w-md"
+      : stages.length === 2
+      ? "sm:grid-cols-2"
+      : "sm:grid-cols-5";
 
   const stageIndex = stages.findIndex((s) => s.key === startup?.coordinatorStage);
 
@@ -118,7 +152,11 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
         <div className="flex flex-col justify-between gap-4 border-b border-[#E4ECDA] pb-6 md:flex-row md:items-center">
           <div>
             <p className="text-xs font-semibold text-[#4F6F1F]">
-              {isSingleAgent ? "Live Specialist Agent Run" : "Live Multi-Agent Orchestration"}
+              {isRefinement
+                ? `Version ${currentVersion} Refinement`
+                : isSingleAgent
+                ? "Live Specialist Agent Run"
+                : "Live Multi-Agent Orchestration"}
             </p>
             <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-[#111312]">
               {startup?.briefJson?.startupTitle || "Analyzing Startup Concept"}
@@ -141,6 +179,12 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                 {completedCount}/{totalAgents}
               </span>
             </div>
+            {preservedCount > 0 && (
+              <div>
+                <span className="text-[#697362]">Preserved</span>{" "}
+                <span className="font-semibold text-[#3B5914]">{preservedCount}</span>
+              </div>
+            )}
             {failedCount > 0 && (
               <div>
                 <span className="text-rose-700">Failed</span>{" "}
@@ -153,13 +197,13 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
         {/* Workflow Progression */}
         <div className="mt-6">
           <p className="text-xs font-semibold text-[#3B4435]">
-            {isSingleAgent ? "Agent Workflow" : "Coordinator Workflow"}
+            {isRefinement
+              ? "Refinement Workflow"
+              : isSingleAgent
+              ? "Agent Workflow"
+              : "Coordinator Workflow"}
           </p>
-          <div
-            className={`mt-3 grid grid-cols-1 gap-2.5 ${
-              isSingleAgent ? "sm:grid-cols-2" : "sm:grid-cols-5"
-            }`}
-          >
+          <div className={`mt-3 grid grid-cols-1 gap-2.5 ${stageGridClass}`}>
             {stages.map((stage, idx) => {
               const isCompleted =
                 startup?.coordinatorStage === "completed" ||
@@ -225,6 +269,11 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
                 statusClass = "text-amber-800";
                 borderClass = "border-amber-300 bg-amber-50/70";
                 icon = <RefreshCw className="h-4 w-4 animate-spin text-amber-700" />;
+              } else if (status === "preserved") {
+                statusLabel = "Preserved (Unchanged)";
+                statusClass = "text-[#3B5914]";
+                borderClass = "border-[#D4E2C0] bg-[#F5F8F1]";
+                icon = <ShieldCheck className="h-4 w-4 text-[#4F6F1F]" />;
               } else if (status === "completed") {
                 statusLabel = "Completed";
                 statusClass = "text-[#355012]";

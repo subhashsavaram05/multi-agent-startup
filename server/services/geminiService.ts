@@ -105,20 +105,32 @@ export async function generateStructuredJson<T>(options: {
   zodSchema: ZodType<T>;
   thinkingLevel?: "low" | "medium" | "high";
   maxRetries?: number;
+  timeoutMs?: number;
 }): Promise<T> {
   const ai = getClient();
   const maxRetries = options.maxRetries ?? 2;
+  const effectiveTimeoutMs = Math.max(
+    10_000,
+    Math.min(config.requestTimeoutMs, options.timeoutMs ?? config.requestTimeoutMs)
+  );
   let lastError: Error | null = null;
   let currentPrompt = options.prompt;
   let activeModel =
     Date.now() < fallbackToLiteUntil ? "gemini-3.5-flash-lite" : config.geminiModel;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
     try {
       const timeoutPromise = new Promise<never>((_, reject) => {
-        setTimeout(() => {
-          reject(new GeminiServiceError(`${options.agentLabel} timed out after ${config.requestTimeoutMs}ms`, 504, true));
-        }, config.requestTimeoutMs);
+        timeoutHandle = setTimeout(() => {
+          reject(
+            new GeminiServiceError(
+              `${options.agentLabel} timed out after ${effectiveTimeoutMs}ms`,
+              504,
+              true
+            )
+          );
+        }, effectiveTimeoutMs);
       });
 
       const interactionPromise = ai.interactions.create({
@@ -196,6 +208,10 @@ export async function generateStructuredJson<T>(options: {
       }
       const backoffMs = 1500 * Math.pow(2, attempt);
       await sleep(backoffMs);
+    } finally {
+      if (timeoutHandle) {
+        clearTimeout(timeoutHandle);
+      }
     }
   }
 

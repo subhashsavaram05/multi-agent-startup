@@ -8,6 +8,7 @@ import { generateStructuredJson } from "../services/geminiService.ts";
 const SALES_MARKETING_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
+    executiveSummary: { type: "string" },
     brandPositioning: { type: "string" },
     marketingStrategy: { type: "string" },
     acquisitionStrategy: { type: "string" },
@@ -95,8 +96,10 @@ const SALES_MARKETING_JSON_SCHEMA: Record<string, unknown> = {
         required: ["channel", "headline", "bodyCopy", "cta"],
       },
     },
+    conclusion: { type: "string" },
   },
   required: [
+    "executiveSummary",
     "brandPositioning",
     "marketingStrategy",
     "acquisitionStrategy",
@@ -109,16 +112,19 @@ const SALES_MARKETING_JSON_SCHEMA: Record<string, unknown> = {
     "marketingBudgetAssumptions",
     "marketingExperiments",
     "promotionalMessages",
+    "conclusion",
   ],
 };
 
 export async function runSalesMarketingAgent(
   brief: StartupBrief,
   rawIdea: string,
-  refinementFeedback?: string
+  refinementFeedback?: string,
+  timeoutMs?: number
 ): Promise<SalesMarketingOutput> {
   const systemInstruction = `You are the Sales & Marketing Agent at NextGents, a seasoned B2B/B2C Go-To-Market Strategist.
 Create a realistic, actionable sales & marketing plan tailored to the startup's budget and audience:
+0. executiveSummary (2-4 sentences summarizing positioning, core acquisition motion, and launch focus)
 1. Brand positioning statement
 2. Overall marketing & customer acquisition strategy
 3. Ranked sales channels (priority 1 to 5)
@@ -129,7 +135,8 @@ Create a realistic, actionable sales & marketing plan tailored to the startup's 
 8. Compounding growth strategy
 9. Marketing budget assumptions (monthlyBudgetUsd + allocationBreakdown summing to 100%)
 10. 3-4 practical marketing experiments
-11. 3 ready-to-use promotional messages (e.g., LinkedIn/Search/Email/Landing Hero) with specific headlines, copy, and CTAs.`;
+11. 3 ready-to-use promotional messages (e.g., LinkedIn/Search/Email/Landing Hero) with specific headlines, copy, and CTAs
+12. conclusion (concise closing takeaway on go-to-market priorities).`;
 
   const prompt = `Startup Title: ${brief.startupTitle}
 Raw User Idea: ${rawIdea}
@@ -138,7 +145,7 @@ Industry: ${brief.inferredIndustry}
 Geography: ${brief.inferredGeography}
 Target Customer: ${brief.inferredTargetCustomer}
 Budget Constraint Note: ${brief.budgetConstraintNote}
-${refinementFeedback ? `\nCOORDINATOR REFINEMENT REQUEST:\n${refinementFeedback}\nAddress every point requested above.` : ""}`;
+${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdate impacted pricing, positioning, and GTM sections while preserving unaffected prior decisions.` : ""}`;
 
   return generateStructuredJson({
     agentLabel: "Sales & Marketing Agent",
@@ -147,5 +154,6 @@ ${refinementFeedback ? `\nCOORDINATOR REFINEMENT REQUEST:\n${refinementFeedback}
     jsonSchema: SALES_MARKETING_JSON_SCHEMA,
     zodSchema: SalesMarketingOutputSchema,
     thinkingLevel: "medium",
+    timeoutMs,
   });
 }

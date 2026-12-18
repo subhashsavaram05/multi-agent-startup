@@ -15,6 +15,14 @@ export type AgentKey =
 
 export type AgentMode = "coordinator" | AgentKey;
 
+export type MarkdownReportKey =
+  | AgentKey
+  | "competitor_gap"
+  | "scenario_analysis"
+  | "idea_validation"
+  | "final_report"
+  | "bundle";
+
 export const AGENT_METADATA: Array<{
   key: AgentKey;
   name: string;
@@ -25,13 +33,13 @@ export const AGENT_METADATA: Array<{
     key: "market_research",
     name: "Market Research Agent",
     shortName: "Market",
-    focus: "TAM/SAM/SOM sizing, industry dynamics, trends, and competitor mapping",
+    focus: "TAM/SAM/SOM sizing, industry dynamics, trends, and competitor gap analysis",
   },
   {
     key: "customer_research",
     name: "Customer Research Agent",
     shortName: "Customer",
-    focus: "Segments, personas, pain severity, willingness-to-pay, and interview scripts",
+    focus: "Segments, personas, pain severity, idea validation, and interview scripts",
   },
   {
     key: "product_operations",
@@ -49,7 +57,7 @@ export const AGENT_METADATA: Array<{
     key: "financial_risk",
     name: "Financial & Risk Agent",
     shortName: "Finance & Risk",
-    focus: "Startup costs, 12-month cashflow, break-even, scenarios, and risk register",
+    focus: "Startup costs, 12-month cashflow, break-even, scenario analysis, and risks",
   },
 ];
 
@@ -72,7 +80,50 @@ export interface MarketSizeTier {
   classification: "Verified Research" | "Estimate" | "Assumption";
 }
 
+export interface CompetitorGapAnalysis {
+  overview: string;
+  comparisonMatrix: Array<{
+    competitorName: string;
+    competitorType: "Direct" | "Indirect";
+    pricing: string;
+    keyFeatures: string[];
+    targetCustomers: string;
+    primaryStrength: string;
+    primaryWeakness: string;
+  }>;
+  underservedNeeds: Array<{
+    need: string;
+    affectedSegment: string;
+    whyCompetitorsMissIt: string;
+    severity: "High" | "Medium" | "Low";
+  }>;
+  marketGaps: Array<{
+    gapTitle: string;
+    description: string;
+    opportunitySizeNote: string;
+    evidenceBasis: string;
+  }>;
+  competitiveAdvantages: string[];
+  differentiatingFeatures: Array<{
+    feature: string;
+    solvesGap: string;
+    competitorComparison: string;
+    priority: "Core MVP" | "Near-Term" | "Differentiator";
+  }>;
+  strategicRecommendations: Array<{
+    recommendation: string;
+    rationale: string;
+    horizon: string;
+  }>;
+  researchSources: Array<{
+    source: string;
+    type: "Public Category Knowledge" | "Industry Analog" | "Requires Verification";
+    note: string;
+  }>;
+}
+
 export interface MarketResearchOutput {
+  executiveSummary?: string;
   industryOverview: string;
   marketSize: {
     tam: MarketSizeTier;
@@ -94,6 +145,10 @@ export interface MarketResearchOutput {
   };
   competitors: Array<{
     name: string;
+    competitorType?: "Direct" | "Indirect";
+    productsAndServices?: string;
+    keyFeatures?: string[];
+    targetCustomers?: string;
     positioning: string;
     strengths: string[];
     weaknesses: string[];
@@ -102,12 +157,86 @@ export interface MarketResearchOutput {
     differentiationScore: number;
     confidenceNote: string;
   }>;
+  competitorGapAnalysis?: CompetitorGapAnalysis;
   entryOpportunities: string[];
   marketThreats: string[];
   dataLimitationsAndSources: string;
+  conclusion?: string;
+}
+
+export interface StartupIdeaValidation {
+  genuineProblemAssessment: {
+    verdict:
+      | "Plausible Problem (Needs Evidence)"
+      | "Unvalidated Hypothesis"
+      | "Weak / Low-Urgency Signal";
+    summary: string;
+    whyItMatters: string;
+    evidenceDisclaimer: string;
+  };
+  targetCustomerAnalysis: {
+    primaryBuyer: string;
+    endUser: string;
+    earlyAdopterProfile: string;
+    reachabilityNote: string;
+  };
+  problemSeverityAndFrequency: Array<{
+    problem: string;
+    severityScore: number;
+    frequency: string;
+    impactOfInaction: string;
+    currentAlternative: string;
+  }>;
+  existingAlternatives: Array<{
+    alternative: string;
+    type: "Direct Competitor" | "Indirect Tool" | "Manual Workaround" | "Status Quo";
+    strengths: string;
+    limitations: string;
+    switchingFriction: "High" | "Medium" | "Low";
+  }>;
+  willingnessToPayAssessment: {
+    summary: string;
+    pricingSensitivity: "High" | "Moderate" | "Low";
+    validationStatus: "Hypothesis — Unproven" | "Analog-Supported Hypothesis";
+    keySignalsToTest: string[];
+  };
+  problemSolutionFit: {
+    fitRating:
+      | "Strong Hypothesis (Unverified)"
+      | "Moderate Hypothesis"
+      | "Early Hypothesis";
+    summary: string;
+    keyAssumptions: string[];
+    biggestFitRisk: string;
+  };
+  productMarketFitAssumptions: Array<{
+    assumption: string;
+    riskLevel: "High" | "Medium" | "Low";
+    howToTest: string;
+    falsificationCriteria: string;
+  }>;
+  criticalAssumptions: Array<{
+    assumption: string;
+    category: string;
+    riskLevel: "High" | "Medium" | "Low";
+    validationPriority: number;
+  }>;
+  majorBusinessRisks: Array<{
+    risk: string;
+    category: string;
+    severity: "High" | "Medium" | "Low";
+    mitigation: string;
+  }>;
+  evidenceGaps: Array<{
+    gap: string;
+    whyItMatters: string;
+    howToGatherEvidence: string;
+  }>;
+  recommendations: string[];
 }
 
 export interface CustomerResearchOutput {
+  executiveSummary?: string;
   targetSegments: Array<{
     segmentName: string;
     estimatedSharePct: number;
@@ -126,6 +255,7 @@ export interface CustomerResearchOutput {
   painPoints: Array<{
     pain: string;
     severityScore: number;
+    frequency?: string;
     currentWorkaround: string;
   }>;
   needsAndExpectations: string[];
@@ -147,9 +277,12 @@ export interface CustomerResearchOutput {
     successMetric: string;
     timeline: string;
   }>;
+  startupIdeaValidation?: StartupIdeaValidation;
+  conclusion?: string;
 }
 
 export interface ProductOperationsOutput {
+  executiveSummary?: string;
   productConcept: string;
   proposedSolution: string;
   coreFeatures: Array<{
@@ -202,9 +335,11 @@ export interface ProductOperationsOutput {
       sampleMetrics: Array<{ label: string; value: string }>;
     }>;
   };
+  conclusion?: string;
 }
 
 export interface SalesMarketingOutput {
+  executiveSummary?: string;
   brandPositioning: string;
   marketingStrategy: string;
   acquisitionStrategy: string;
@@ -249,9 +384,42 @@ export interface SalesMarketingOutput {
     bodyCopy: string;
     cta: string;
   }>;
+  conclusion?: string;
+}
+
+export interface DetailedScenarioItem {
+  label: "Optimistic" | "Realistic" | "Pessimistic";
+  estimatedCustomers: number;
+  arpuMonthlyUsd: number;
+  grossMarginPct: number;
+  monthlyRevenueUsd: number;
+  cogsMonthlyUsd: number;
+  grossProfitMonthlyUsd: number;
+  operatingExpensesMonthlyUsd: number;
+  marketingExpensesMonthlyUsd: number;
+  netProfitMonthlyUsd: number;
+  breakEvenCustomers: number;
+  breakEvenMonths: number | null;
+  breakEvenSummary: string;
+  year1RevenueUsd: number;
+  year1CostsUsd: number;
+  year1NetUsd: number;
+  assumptions: string[];
+  financialRisks: string[];
+}
+
+export interface DetailedScenarioAnalysis {
+  optimistic: DetailedScenarioItem;
+  realistic: DetailedScenarioItem;
+  pessimistic: DetailedScenarioItem;
+  comparisonSummary: string;
+  keySensitivityDrivers: string[];
+  recommendations: string[];
+  methodologyDisclaimer: string;
 }
 
 export interface FinancialRiskOutput {
+  executiveSummary?: string;
   initialInvestmentUsd: number;
   startupCosts: Array<{
     item: string;
@@ -334,7 +502,9 @@ export interface FinancialRiskOutput {
     impactScore: number;
     mitigation: string;
   }>;
+  detailedScenarioAnalysis?: DetailedScenarioAnalysis;
   explicitAssumptions: string[];
+  conclusion?: string;
 }
 
 export interface ValidationCriterion {
@@ -416,6 +586,73 @@ export interface CoordinatorReport {
   contradictionsAndGapsResolved: string[];
   keyOpportunities: string[];
   limitationsNotice: string;
+  competitorGapSummary?: string;
+  scenarioAnalysisSummary?: string;
+  ideaValidationSummary?: string;
+  preservedAgentHighlights?: Array<{
+    agentName: string;
+    keyTakeaway: string;
+  }>;
+  missingInformationAndEvidenceGaps?: string[];
+}
+
+export interface FieldDiff {
+  field: string;
+  label: string;
+  previous: string;
+  next: string;
+}
+
+export interface StartupVersionSummary {
+  versionNumber: number;
+  changeSummary: string;
+  changedFields: FieldDiff[];
+  affectedAgents: AgentKey[];
+  preservedAgents: AgentKey[];
+  validationScore: number | null;
+  createdAt: string;
+}
+
+export interface StartupVersionSnapshot extends StartupVersionSummary {
+  startup: StartupRecord;
+  agents: AgentRunRecord[];
+  report: CoordinatorReport | null;
+}
+
+export interface RefinePayload {
+  idea?: string;
+  industry?: string;
+  targetLocation?: string;
+  budget?: string;
+  targetCustomer?: string;
+  pricing?: string;
+  businessModel?: string;
+  productsAndServices?: string;
+  changeNotes?: string;
+  regenerateAgents?: AgentKey[];
+}
+
+export interface RefinementPreviewResponse {
+  changedFields: FieldDiff[];
+  affectedAgents: AgentKey[];
+  preservedAgents: AgentKey[];
+  reasons: Record<AgentKey, string[]>;
+  hasChanges: boolean;
+}
+
+export interface RefinementSubmitResponse {
+  startupId: string;
+  versionNumber: number;
+  changedFields: FieldDiff[];
+  affectedAgents: AgentKey[];
+  preservedAgents: AgentKey[];
+  reasons: Record<AgentKey, string[]>;
+}
+
+export interface MarkdownReportResponse {
+  title: string;
+  filename: string;
+  markdown: string;
 }
 
 export interface StartupRecord {
@@ -425,7 +662,11 @@ export interface StartupRecord {
   targetLocation: string;
   budget: string;
   targetCustomer: string;
+  pricing: string;
+  businessModel: string;
+  productsAndServices: string;
   selectedAgent: AgentMode;
+  currentVersion: number;
   status: "pending" | "running" | "completed" | "partial" | "failed";
   coordinatorStatus: string;
   coordinatorStage: string;
@@ -441,9 +682,10 @@ export interface AgentRunRecord {
   startupId: string;
   agentKey: AgentKey;
   agentName: string;
-  status: "pending" | "running" | "refining" | "completed" | "failed";
+  status: "pending" | "running" | "refining" | "completed" | "failed" | "preserved";
   attemptCount: number;
   outputJson: unknown | null;
+  markdownReport: string | null;
   errorMessage: string | null;
   startedAt: string | null;
   completedAt: string | null;
@@ -453,4 +695,5 @@ export interface StartupDetailsResponse {
   startup: StartupRecord;
   agents: AgentRunRecord[];
   report: CoordinatorReport | null;
+  versions?: StartupVersionSummary[];
 }

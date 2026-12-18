@@ -1,13 +1,60 @@
 import {
   FinancialRiskOutputSchema,
+  type DetailedScenarioAnalysis,
+  type DetailedScenarioItem,
   type FinancialRiskOutput,
   type StartupBrief,
 } from "../schemas/startup.ts";
 import { generateStructuredJson } from "../services/geminiService.ts";
 
+const DETAILED_SCENARIO_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    label: { type: "string", enum: ["Optimistic", "Realistic", "Pessimistic"] },
+    estimatedCustomers: { type: "integer" },
+    arpuMonthlyUsd: { type: "number" },
+    grossMarginPct: { type: "number" },
+    monthlyRevenueUsd: { type: "number" },
+    cogsMonthlyUsd: { type: "number" },
+    grossProfitMonthlyUsd: { type: "number" },
+    operatingExpensesMonthlyUsd: { type: "number" },
+    marketingExpensesMonthlyUsd: { type: "number" },
+    netProfitMonthlyUsd: { type: "number" },
+    breakEvenCustomers: { type: "integer" },
+    breakEvenMonths: { type: "number" },
+    breakEvenSummary: { type: "string" },
+    year1RevenueUsd: { type: "number" },
+    year1CostsUsd: { type: "number" },
+    year1NetUsd: { type: "number" },
+    assumptions: { type: "array", items: { type: "string" } },
+    financialRisks: { type: "array", items: { type: "string" } },
+  },
+  required: [
+    "label",
+    "estimatedCustomers",
+    "arpuMonthlyUsd",
+    "grossMarginPct",
+    "monthlyRevenueUsd",
+    "cogsMonthlyUsd",
+    "grossProfitMonthlyUsd",
+    "operatingExpensesMonthlyUsd",
+    "marketingExpensesMonthlyUsd",
+    "netProfitMonthlyUsd",
+    "breakEvenCustomers",
+    "breakEvenMonths",
+    "breakEvenSummary",
+    "year1RevenueUsd",
+    "year1CostsUsd",
+    "year1NetUsd",
+    "assumptions",
+    "financialRisks",
+  ],
+};
+
 const FINANCIAL_JSON_SCHEMA: Record<string, unknown> = {
   type: "object",
   properties: {
+    executiveSummary: { type: "string" },
     initialInvestmentUsd: { type: "number" },
     startupCosts: {
       type: "array",
@@ -164,6 +211,27 @@ const FINANCIAL_JSON_SCHEMA: Record<string, unknown> = {
       },
       required: ["optimistic", "moderate", "pessimistic"],
     },
+    detailedScenarioAnalysis: {
+      type: "object",
+      properties: {
+        optimistic: DETAILED_SCENARIO_JSON_SCHEMA,
+        realistic: DETAILED_SCENARIO_JSON_SCHEMA,
+        pessimistic: DETAILED_SCENARIO_JSON_SCHEMA,
+        comparisonSummary: { type: "string" },
+        keySensitivityDrivers: { type: "array", items: { type: "string" } },
+        recommendations: { type: "array", items: { type: "string" } },
+        methodologyDisclaimer: { type: "string" },
+      },
+      required: [
+        "optimistic",
+        "realistic",
+        "pessimistic",
+        "comparisonSummary",
+        "keySensitivityDrivers",
+        "recommendations",
+        "methodologyDisclaimer",
+      ],
+    },
     financialRisks: {
       type: "array",
       items: {
@@ -192,8 +260,10 @@ const FINANCIAL_JSON_SCHEMA: Record<string, unknown> = {
       },
     },
     explicitAssumptions: { type: "array", items: { type: "string" } },
+    conclusion: { type: "string" },
   },
   required: [
+    "executiveSummary",
     "initialInvestmentUsd",
     "startupCosts",
     "monthlyOperatingExpenses",
@@ -204,13 +274,101 @@ const FINANCIAL_JSON_SCHEMA: Record<string, unknown> = {
     "breakEvenAnalysis",
     "cashFlowConsiderations",
     "scenarios",
+    "detailedScenarioAnalysis",
     "financialRisks",
     "businessRisks",
     "explicitAssumptions",
+    "conclusion",
   ],
 };
 
-function reconcileFinancialCalculations(data: FinancialRiskOutput): FinancialRiskOutput {
+function reconcileScenarioItem(
+  raw: DetailedScenarioItem,
+  label: "Optimistic" | "Realistic" | "Pessimistic",
+  fallbackArpu: number,
+  fallbackMargin: number,
+  initialInvestmentUsd: number,
+  overrideYear1?: { revenue: number; costs: number; endCustomers: number }
+): DetailedScenarioItem {
+  const estimatedCustomers = Math.max(
+    0,
+    Math.round(overrideYear1 ? overrideYear1.endCustomers : raw.estimatedCustomers)
+  );
+  const arpuMonthlyUsd = Number(Math.max(0, raw.arpuMonthlyUsd || fallbackArpu).toFixed(2));
+  const grossMarginPct = Number(
+    Math.min(100, Math.max(0, raw.grossMarginPct ?? fallbackMargin)).toFixed(1)
+  );
+
+  // Transparent deterministic monthly calculations (at Month-12 / steady-state run rate)
+  const monthlyRevenueUsd = Math.round(estimatedCustomers * arpuMonthlyUsd);
+  const cogsMonthlyUsd = Math.round(monthlyRevenueUsd * (1 - grossMarginPct / 100));
+  const grossProfitMonthlyUsd = monthlyRevenueUsd - cogsMonthlyUsd;
+  const operatingExpensesMonthlyUsd = Math.max(0, Math.round(raw.operatingExpensesMonthlyUsd));
+  const marketingExpensesMonthlyUsd = Math.max(0, Math.round(raw.marketingExpensesMonthlyUsd));
+  const netProfitMonthlyUsd =
+    grossProfitMonthlyUsd - operatingExpensesMonthlyUsd - marketingExpensesMonthlyUsd;
+
+  const totalMonthlyOverhead = operatingExpensesMonthlyUsd + marketingExpensesMonthlyUsd;
+  const contributionPerCustomer = arpuMonthlyUsd * (grossMarginPct / 100);
+  const breakEvenCustomers =
+    contributionPerCustomer > 0 ? Math.ceil(totalMonthlyOverhead / contributionPerCustomer) : 0;
+
+  let breakEvenMonths: number | null = null;
+  let breakEvenSummary = "";
+  if (contributionPerCustomer <= 0) {
+    breakEvenMonths = null;
+    breakEvenSummary =
+      "Break-even is not reachable while gross contribution per customer is $0 or negative.";
+  } else {
+    const avgMonthlyNetAdds = estimatedCustomers / 12;
+    if (avgMonthlyNetAdds > 0) {
+      breakEvenMonths = Number((breakEvenCustomers / avgMonthlyNetAdds).toFixed(1));
+      breakEvenSummary = `($${operatingExpensesMonthlyUsd.toLocaleString()} opex + $${marketingExpensesMonthlyUsd.toLocaleString()} marketing) / $${contributionPerCustomer.toFixed(2)} contribution per customer = ${breakEvenCustomers} customers (~${breakEvenMonths} months at ~${avgMonthlyNetAdds.toFixed(1)} avg net adds/mo).`;
+    } else {
+      breakEvenMonths = null;
+      breakEvenSummary = `($${operatingExpensesMonthlyUsd.toLocaleString()} opex + $${marketingExpensesMonthlyUsd.toLocaleString()} marketing) / $${contributionPerCustomer.toFixed(2)} contribution per customer = ${breakEvenCustomers} customers.`;
+    }
+  }
+
+  let year1RevenueUsd: number;
+  let year1CostsUsd: number;
+  if (overrideYear1) {
+    year1RevenueUsd = Math.round(overrideYear1.revenue);
+    year1CostsUsd = Math.round(overrideYear1.costs);
+  } else {
+    // Linear ramp from 0 to estimatedCustomers across 12 months: sum(1..12)/12 = 6.5 * endMonth
+    const rampedRev = Math.round(monthlyRevenueUsd * 6.5);
+    const rampedCogs = Math.round(rampedRev * (1 - grossMarginPct / 100));
+    year1RevenueUsd = rampedRev;
+    year1CostsUsd = Math.round(
+      initialInvestmentUsd + rampedCogs + totalMonthlyOverhead * 12
+    );
+  }
+  const year1NetUsd = year1RevenueUsd - year1CostsUsd;
+
+  return {
+    label,
+    estimatedCustomers,
+    arpuMonthlyUsd,
+    grossMarginPct,
+    monthlyRevenueUsd,
+    cogsMonthlyUsd,
+    grossProfitMonthlyUsd,
+    operatingExpensesMonthlyUsd,
+    marketingExpensesMonthlyUsd,
+    netProfitMonthlyUsd,
+    breakEvenCustomers,
+    breakEvenMonths,
+    breakEvenSummary,
+    year1RevenueUsd,
+    year1CostsUsd,
+    year1NetUsd,
+    assumptions: raw.assumptions.length > 0 ? raw.assumptions : ["Modeled assumption derived from baseline inputs."],
+    financialRisks: raw.financialRisks.length > 0 ? raw.financialRisks : ["Customer acquisition slower than modeled."],
+  };
+}
+
+export function reconcileFinancialCalculations(data: FinancialRiskOutput): FinancialRiskOutput {
   // Ensure initialInvestmentUsd matches sum of startupCosts if non-empty
   const startupSum = data.startupCosts.reduce((acc, item) => acc + item.amountUsd, 0);
   if (startupSum > 0) {
@@ -254,17 +412,152 @@ function reconcileFinancialCalculations(data: FinancialRiskOutput): FinancialRis
     };
   });
 
-  // Reconcile moderate scenario Year 1 totals from the 12-month table so charts agree
-  if (data.monthlyProjections12M.length === 12) {
-    const yr1Rev = data.monthlyProjections12M.reduce((s, m) => s + m.revenueUsd, 0);
-    const yr1Cost =
-      data.monthlyProjections12M.reduce((s, m) => s + m.expensesUsd, 0) +
-      data.initialInvestmentUsd;
-    data.scenarios.moderate.year1RevenueUsd = Math.round(yr1Rev);
-    data.scenarios.moderate.year1CostsUsd = Math.round(yr1Cost);
-    data.scenarios.moderate.year1NetUsd = Math.round(yr1Rev - yr1Cost);
-    data.scenarios.moderate.endMonthCustomers = data.monthlyProjections12M[11].customers;
-  }
+  const has12M = data.monthlyProjections12M.length === 12;
+  const baselineYr1Rev = has12M
+    ? data.monthlyProjections12M.reduce((s, m) => s + m.revenueUsd, 0)
+    : data.scenarios.moderate.year1RevenueUsd;
+  const baselineYr1Cost = has12M
+    ? data.monthlyProjections12M.reduce((s, m) => s + m.expensesUsd, 0) +
+      data.initialInvestmentUsd
+    : data.scenarios.moderate.year1CostsUsd;
+  const baselineEndCustomers = has12M
+    ? data.monthlyProjections12M[11].customers
+    : data.scenarios.moderate.endMonthCustomers;
+
+  // Estimate base monthly marketing vs non-marketing opex if detailedScenarioAnalysis is missing
+  const marketingGuess = data.monthlyOperatingExpenses
+    .filter((e) => /market|ads|growth|acquis|promo|sales/i.test(e.category))
+    .reduce((s, e) => s + e.monthlyUsd, 0);
+  const totalOpexGuess = data.monthlyOperatingExpenses.reduce((s, e) => s + e.monthlyUsd, 0);
+  const nonMarketingOpexGuess = Math.max(0, totalOpexGuess - marketingGuess);
+
+  const buildFallback = (
+    label: "Optimistic" | "Realistic" | "Pessimistic",
+    customers: number,
+    opexMult: number,
+    mktMult: number,
+    note: string
+  ): DetailedScenarioItem => ({
+    label,
+    estimatedCustomers: customers,
+    arpuMonthlyUsd: data.pricingAssumptions.averageRevenuePerUserMonthlyUsd,
+    grossMarginPct: data.pricingAssumptions.grossMarginPct,
+    monthlyRevenueUsd: 0,
+    cogsMonthlyUsd: 0,
+    grossProfitMonthlyUsd: 0,
+    operatingExpensesMonthlyUsd: Math.round(nonMarketingOpexGuess * opexMult),
+    marketingExpensesMonthlyUsd: Math.round(Math.max(250, marketingGuess) * mktMult),
+    netProfitMonthlyUsd: 0,
+    breakEvenCustomers: 0,
+    breakEvenMonths: null,
+    breakEvenSummary: "",
+    year1RevenueUsd: 0,
+    year1CostsUsd: 0,
+    year1NetUsd: 0,
+    assumptions: [note],
+    financialRisks: [],
+  });
+
+  const rawDetailed: DetailedScenarioAnalysis = data.detailedScenarioAnalysis ?? {
+    optimistic: buildFallback(
+      "Optimistic",
+      data.scenarios.optimistic.endMonthCustomers,
+      1.15,
+      1.25,
+      data.scenarios.optimistic.keyAssumptions
+    ),
+    realistic: buildFallback(
+      "Realistic",
+      baselineEndCustomers,
+      1.0,
+      1.0,
+      data.scenarios.moderate.keyAssumptions
+    ),
+    pessimistic: buildFallback(
+      "Pessimistic",
+      data.scenarios.pessimistic.endMonthCustomers,
+      0.9,
+      0.7,
+      data.scenarios.pessimistic.keyAssumptions
+    ),
+    comparisonSummary:
+      "Comparison of Optimistic, Realistic (baseline), and Pessimistic operating scenarios derived transparently from the stated ARPU, gross margin, operating expense, and marketing expense assumptions.",
+    keySensitivityDrivers: [
+      "Monthly customer acquisition rate",
+      "Average revenue per user (ARPU)",
+      "Gross margin and marketing efficiency",
+    ],
+    recommendations: [
+      "Validate willingness to pay and acquisition cost before committing to fixed overhead.",
+      "Maintain cash runway sufficient to survive the Pessimistic case ramp.",
+    ],
+    methodologyDisclaimer:
+      "All figures are transparent modeled assumptions computed via explicit arithmetic, not verified market data or guaranteed financial outcomes.",
+  };
+
+  const reconciledOpt = reconcileScenarioItem(
+    rawDetailed.optimistic,
+    "Optimistic",
+    data.pricingAssumptions.averageRevenuePerUserMonthlyUsd,
+    data.pricingAssumptions.grossMarginPct,
+    data.initialInvestmentUsd
+  );
+  const reconciledReal = reconcileScenarioItem(
+    rawDetailed.realistic,
+    "Realistic",
+    data.pricingAssumptions.averageRevenuePerUserMonthlyUsd,
+    data.pricingAssumptions.grossMarginPct,
+    data.initialInvestmentUsd,
+    has12M
+      ? {
+          revenue: baselineYr1Rev,
+          costs: baselineYr1Cost,
+          endCustomers: baselineEndCustomers,
+        }
+      : undefined
+  );
+  const reconciledPess = reconcileScenarioItem(
+    rawDetailed.pessimistic,
+    "Pessimistic",
+    data.pricingAssumptions.averageRevenuePerUserMonthlyUsd,
+    data.pricingAssumptions.grossMarginPct,
+    data.initialInvestmentUsd
+  );
+
+  data.detailedScenarioAnalysis = {
+    ...rawDetailed,
+    optimistic: reconciledOpt,
+    realistic: reconciledReal,
+    pessimistic: reconciledPess,
+    methodologyDisclaimer:
+      rawDetailed.methodologyDisclaimer.toLowerCase().includes("not verified") ||
+      rawDetailed.methodologyDisclaimer.toLowerCase().includes("assumption")
+        ? rawDetailed.methodologyDisclaimer
+        : `${rawDetailed.methodologyDisclaimer} All scenario metrics are modeled assumptions calculated transparently on the server and are not verified market data.`,
+  };
+
+  // Keep legacy scenarios (used by existing charts & CSV) strictly synced with reconciled scenarios
+  data.scenarios.optimistic = {
+    ...data.scenarios.optimistic,
+    year1RevenueUsd: reconciledOpt.year1RevenueUsd,
+    year1CostsUsd: reconciledOpt.year1CostsUsd,
+    year1NetUsd: reconciledOpt.year1NetUsd,
+    endMonthCustomers: reconciledOpt.estimatedCustomers,
+  };
+  data.scenarios.moderate = {
+    ...data.scenarios.moderate,
+    year1RevenueUsd: reconciledReal.year1RevenueUsd,
+    year1CostsUsd: reconciledReal.year1CostsUsd,
+    year1NetUsd: reconciledReal.year1NetUsd,
+    endMonthCustomers: reconciledReal.estimatedCustomers,
+  };
+  data.scenarios.pessimistic = {
+    ...data.scenarios.pessimistic,
+    year1RevenueUsd: reconciledPess.year1RevenueUsd,
+    year1CostsUsd: reconciledPess.year1CostsUsd,
+    year1NetUsd: reconciledPess.year1NetUsd,
+    endMonthCustomers: reconciledPess.estimatedCustomers,
+  };
 
   // Ensure break-even customers formula matches fixed costs / contribution margin if valid
   if (data.breakEvenAnalysis.contributionMarginPerCustomerUsd > 0) {
@@ -280,24 +573,40 @@ function reconcileFinancialCalculations(data: FinancialRiskOutput): FinancialRis
 export async function runFinancialRiskAgent(
   brief: StartupBrief,
   rawIdea: string,
-  refinementFeedback?: string
+  refinementFeedback?: string,
+  timeoutMs?: number
 ): Promise<FinancialRiskOutput> {
   const systemInstruction = `You are the Financial & Risk Agent at NextGents, a startup CFO and Risk Modeling Analyst.
-Build a transparent, mathematically consistent financial model and risk register:
-1. Startup costs itemized (matching initialInvestmentUsd)
-2. Monthly operating expenses separated into Fixed and Variable
-3. Revenue streams & pricing assumptions (ARPU, gross margin %)
-4. Unit economics (CAC, LTV, LTV:CAC ratio, payback months with explicit formula notes)
-5. Exact 12-month projection array (months 1 to 12) under the moderate baseline case
-6. Break-even analysis (monthlyFixedCostsUsd, contributionMarginPerCustomerUsd, breakEvenCustomers, breakEvenMonths, formulaExplanation)
-7. Cash flow considerations
-8. Optimistic, Moderate, and Pessimistic Year-1 scenarios (make sure year1NetUsd = year1RevenueUsd - year1CostsUsd)
-9. Financial risks and Business risks with likelihoodScore (1-10), impactScore (1-10), and mitigation
-10. Explicit list of key modeling assumptions.
+Build a transparent, mathematically consistent financial model, risk register, AND a detailed 3-scenario analysis (Optimistic, Realistic, Pessimistic):
+1. executiveSummary (2-4 sentences summarizing capital needs, unit economics, and financial viability across scenarios)
+2. Startup costs itemized (matching initialInvestmentUsd)
+3. Monthly operating expenses separated into Fixed and Variable (keep marketing distinct from core operating expenses)
+4. Revenue streams & pricing assumptions (ARPU, gross margin %)
+5. Unit economics (CAC, LTV, LTV:CAC ratio, payback months with explicit formula notes)
+6. Exact 12-month projection array (months 1 to 12) under the Realistic (moderate) baseline case
+7. Break-even analysis (monthlyFixedCostsUsd, contributionMarginPerCustomerUsd, breakEvenCustomers, breakEvenMonths, formulaExplanation)
+8. Cash flow considerations
+9. scenarios (optimistic, moderate, pessimistic Year-1 summary — kept consistent with detailedScenarioAnalysis)
+10. detailedScenarioAnalysis with optimistic, realistic, and pessimistic scenarios. For EACH scenario provide:
+   - estimatedCustomers (Month-12 active paying customers — optimistic > realistic > pessimistic)
+   - arpuMonthlyUsd, grossMarginPct
+   - monthlyRevenueUsd = estimatedCustomers * arpuMonthlyUsd
+   - cogsMonthlyUsd = monthlyRevenueUsd * (1 - grossMarginPct/100)
+   - grossProfitMonthlyUsd = monthlyRevenueUsd - cogsMonthlyUsd
+   - operatingExpensesMonthlyUsd (non-marketing monthly opex)
+   - marketingExpensesMonthlyUsd (monthly marketing & acquisition spend)
+   - netProfitMonthlyUsd = grossProfitMonthlyUsd - operatingExpensesMonthlyUsd - marketingExpensesMonthlyUsd
+   - breakEvenCustomers, breakEvenMonths, breakEvenSummary
+   - year1RevenueUsd, year1CostsUsd, year1NetUsd
+   - 3-4 transparent assumptions and 2-3 scenario-specific financialRisks
+   Plus comparisonSummary, keySensitivityDrivers, 3-5 strategic recommendations, and methodologyDisclaimer.
+11. Financial risks and Business risks with likelihoodScore (1-10), impactScore (1-10), and mitigation
+12. Explicit list of key modeling assumptions and a concise conclusion.
 
 CRITICAL RULES:
 - Respect the user's budget constraint if one was provided.
-- Never claim financial certainty; label every projection as a modeled assumption.`;
+- Never invent financial facts or present assumptions as verified market data; label every projection transparently as a modeled assumption.
+- Note: The server deterministically recomputes and reconciles scenario arithmetic, so ensure your input drivers (estimatedCustomers, arpuMonthlyUsd, grossMarginPct, operatingExpensesMonthlyUsd, marketingExpensesMonthlyUsd) are realistic and internally consistent.`;
 
   const prompt = `Startup Title: ${brief.startupTitle}
 Raw User Idea: ${rawIdea}
@@ -306,7 +615,7 @@ Industry: ${brief.inferredIndustry}
 Geography: ${brief.inferredGeography}
 Target Customer: ${brief.inferredTargetCustomer}
 Budget Constraint Note: ${brief.budgetConstraintNote}
-${refinementFeedback ? `\nCOORDINATOR REFINEMENT REQUEST:\n${refinementFeedback}\nAddress every point requested above.` : ""}`;
+${refinementFeedback ? `\nREFINEMENT INSTRUCTIONS:\n${refinementFeedback}\nUpdate impacted financial and scenario metrics while preserving unaffected prior assumptions.` : ""}`;
 
   const rawResult = await generateStructuredJson({
     agentLabel: "Financial & Risk Agent",
@@ -315,6 +624,7 @@ ${refinementFeedback ? `\nCOORDINATOR REFINEMENT REQUEST:\n${refinementFeedback}
     jsonSchema: FINANCIAL_JSON_SCHEMA,
     zodSchema: FinancialRiskOutputSchema,
     thinkingLevel: "medium",
+    timeoutMs,
   });
 
   return reconcileFinancialCalculations(rawResult);

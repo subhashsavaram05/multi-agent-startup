@@ -1,16 +1,21 @@
 import { jsPDF } from "jspdf";
+import { fetchMarkdownReport } from "../api/client";
 import type {
+  CustomerResearchOutput,
   FinancialRiskOutput,
+  MarkdownReportKey,
   MarketResearchOutput,
   StartupDetailsResponse,
 } from "../types/analysis";
 
 function slugify(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "")
-    .slice(0, 48) || "nextgents-analysis";
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "")
+      .slice(0, 48) || "nextgents-analysis"
+  );
 }
 
 function triggerDownload(blob: Blob, filename: string): void {
@@ -24,19 +29,35 @@ function triggerDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+export function downloadMarkdownText(markdown: string, filename: string): void {
+  const safeName = filename.replace(/[^a-z0-9.-]/gi, "") || "report.md";
+  const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+  triggerDownload(blob, safeName.endsWith(".md") ? safeName : `${safeName}.md`);
+}
+
+export async function downloadServerMarkdown(
+  startupId: string,
+  reportKey: MarkdownReportKey
+): Promise<void> {
+  const data = await fetchMarkdownReport(startupId, reportKey);
+  downloadMarkdownText(data.markdown, data.filename);
+}
+
 export function downloadJsonReport(details: StartupDetailsResponse): void {
   const title = details.startup.briefJson?.startupTitle || "startup-analysis";
   const payload = {
     exportedAt: new Date().toISOString(),
     platform: "NextGents AI Startup Intelligence Platform",
+    version: details.startup.currentVersion ?? 1,
     startup: details.startup,
     agents: details.agents,
     consolidatedReport: details.report,
+    versions: details.versions ?? [],
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: "application/json;charset=utf-8",
   });
-  triggerDownload(blob, `${slugify(title)}-analysis.json`);
+  triggerDownload(blob, `${slugify(title)}-v${details.startup.currentVersion ?? 1}-analysis.json`);
 }
 
 function csvEscape(value: unknown): string {
@@ -56,24 +77,30 @@ export function downloadCsvReport(details: StartupDetailsResponse): void {
     "Startup",
     "Title",
     details.startup.briefJson?.startupTitle || details.startup.idea.slice(0, 60),
-    details.startup.createdAt,
+    `v${details.startup.currentVersion ?? 1} | ${details.startup.createdAt}`,
   ]);
 
   if (details.report) {
     const vs = details.report.startupValidationScore;
     rows.push(["Validation Score", "Overall Score", String(vs.overallScore), vs.verdictLabel]);
-    const criteriaEntries: Array<[string, { score: number; weightPct: number; explanation: string }]> =
-      [
-        ["Market Opportunity", vs.criteria.marketOpportunity],
-        ["Customer Problem Strength", vs.criteria.customerProblemStrength],
-        ["Product Feasibility", vs.criteria.productFeasibility],
-        ["Competitive Differentiation", vs.criteria.competitiveDifferentiation],
-        ["Revenue Potential", vs.criteria.revenuePotential],
-        ["Financial Viability", vs.criteria.financialViability],
-        ["Execution Difficulty", vs.criteria.executionDifficulty],
-      ];
+    const criteriaEntries: Array<
+      [string, { score: number; weightPct: number; explanation: string }]
+    > = [
+      ["Market Opportunity", vs.criteria.marketOpportunity],
+      ["Customer Problem Strength", vs.criteria.customerProblemStrength],
+      ["Product Feasibility", vs.criteria.productFeasibility],
+      ["Competitive Differentiation", vs.criteria.competitiveDifferentiation],
+      ["Revenue Potential", vs.criteria.revenuePotential],
+      ["Financial Viability", vs.criteria.financialViability],
+      ["Execution Difficulty", vs.criteria.executionDifficulty],
+    ];
     for (const [label, c] of criteriaEntries) {
-      rows.push(["Validation Criterion", label, `${c.score}/100 (Weight ${c.weightPct}%)`, c.explanation]);
+      rows.push([
+        "Validation Criterion",
+        label,
+        `${c.score}/100 (Weight ${c.weightPct}%)`,
+        c.explanation,
+      ]);
     }
 
     rows.push([
@@ -103,7 +130,7 @@ export function downloadCsvReport(details: StartupDetailsResponse): void {
       rows.push([
         "Competitor",
         comp.name,
-        `Presence ${comp.marketPresenceScore}/100 | Differentiation ${comp.differentiationScore}/100`,
+        `${comp.competitorType ?? "Competitor"} | Presence ${comp.marketPresenceScore}/100 | Differentiation ${comp.differentiationScore}/100`,
         `${comp.pricingModel} — ${comp.confidenceNote}`,
       ]);
     }
@@ -112,9 +139,24 @@ export function downloadCsvReport(details: StartupDetailsResponse): void {
   const finAgent = details.agents.find((a) => a.agentKey === "financial_risk");
   const finance = finAgent?.outputJson as FinancialRiskOutput | undefined;
   if (finance) {
-    rows.push(["Financials", "Initial Investment (USD)", String(finance.initialInvestmentUsd), "Modeled assumption"]);
-    rows.push(["Financials", "CAC (USD)", String(finance.unitEconomics.cacUsd), finance.unitEconomics.calculationNotes]);
-    rows.push(["Financials", "LTV (USD)", String(finance.unitEconomics.ltvUsd), `LTV:CAC ${finance.unitEconomics.ltvCacRatio}x`]);
+    rows.push([
+      "Financials",
+      "Initial Investment (USD)",
+      String(finance.initialInvestmentUsd),
+      "Modeled assumption",
+    ]);
+    rows.push([
+      "Financials",
+      "CAC (USD)",
+      String(finance.unitEconomics.cacUsd),
+      finance.unitEconomics.calculationNotes,
+    ]);
+    rows.push([
+      "Financials",
+      "LTV (USD)",
+      String(finance.unitEconomics.ltvUsd),
+      `LTV:CAC ${finance.unitEconomics.ltvCacRatio}x`,
+    ]);
     rows.push([
       "Financials",
       "Break-Even Customers",
@@ -131,9 +173,25 @@ export function downloadCsvReport(details: StartupDetailsResponse): void {
       ]);
     }
 
+    if (finance.detailedScenarioAnalysis) {
+      const list = [
+        finance.detailedScenarioAnalysis.optimistic,
+        finance.detailedScenarioAnalysis.realistic,
+        finance.detailedScenarioAnalysis.pessimistic,
+      ];
+      for (const s of list) {
+        rows.push([
+          "Detailed Scenario (Monthly)",
+          s.label,
+          `Customers ${s.estimatedCustomers} | Rev $${s.monthlyRevenueUsd} | Gross $${s.grossProfitMonthlyUsd} | OpEx $${s.operatingExpensesMonthlyUsd} | Mkt $${s.marketingExpensesMonthlyUsd} | Net $${s.netProfitMonthlyUsd}`,
+          `ARPU $${s.arpuMonthlyUsd}/mo | GM ${s.grossMarginPct}% | BE Customers: ${s.breakEvenCustomers} | BE Months: ${s.breakEvenMonths ?? "Not reached"}`,
+        ]);
+      }
+    }
+
     for (const [scenarioName, s] of Object.entries(finance.scenarios)) {
       rows.push([
-        "Scenario",
+        "Scenario (Year 1)",
         scenarioName,
         `Y1 Rev $${s.year1RevenueUsd} | Y1 Net $${s.year1NetUsd}`,
         `End Customers: ${s.endMonthCustomers} — ${s.keyAssumptions}`,
@@ -143,12 +201,13 @@ export function downloadCsvReport(details: StartupDetailsResponse): void {
 
   const csvContent = rows.map((r) => r.map(csvEscape).join(",")).join("\n");
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  triggerDownload(blob, `${slugify(title)}-metrics.csv`);
+  triggerDownload(blob, `${slugify(title)}-v${details.startup.currentVersion ?? 1}-metrics.csv`);
 }
 
 export function downloadPdfReport(details: StartupDetailsResponse): void {
   const report = details.report;
   const title = details.startup.briefJson?.startupTitle || "Startup Intelligence Report";
+  const version = details.startup.currentVersion ?? 1;
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -168,10 +227,10 @@ export function downloadPdfReport(details: StartupDetailsResponse): void {
     y += 10;
     doc.setFont("helvetica", "bold");
     doc.setFontSize(13);
-    doc.setTextColor(30, 58, 138);
+    doc.setTextColor(53, 82, 17);
     doc.text(text, margin, y);
     y += 16;
-    doc.setDrawColor(203, 213, 225);
+    doc.setDrawColor(207, 224, 184);
     doc.line(margin, y - 10, pageWidth - margin, y - 10);
   };
 
@@ -191,15 +250,15 @@ export function downloadPdfReport(details: StartupDetailsResponse): void {
   // Title banner
   doc.setFont("helvetica", "bold");
   doc.setFontSize(18);
-  doc.setTextColor(15, 23, 42);
+  doc.setTextColor(17, 19, 18);
   doc.text(`NextGents — ${title}`, margin, y);
   y += 20;
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9.5);
-  doc.setTextColor(100, 116, 139);
+  doc.setTextColor(90, 99, 83);
   doc.text(
-    `Generated: ${new Date(details.startup.updatedAt).toLocaleString()}  |  Status: ${details.startup.status.toUpperCase()}`,
+    `Version ${version}  |  Generated: ${new Date(details.startup.updatedAt).toLocaleString()}  |  Status: ${details.startup.status.toUpperCase()}`,
     margin,
     y
   );
@@ -215,7 +274,7 @@ export function downloadPdfReport(details: StartupDetailsResponse): void {
 
     if (!singleAgent?.outputJson) {
       addParagraph("Report is not yet available.");
-      doc.save(`${slugify(title)}-report.pdf`);
+      doc.save(`${slugify(title)}-v${version}-report.pdf`);
       return;
     }
 
@@ -240,8 +299,9 @@ export function downloadPdfReport(details: StartupDetailsResponse): void {
           if (item && typeof item === "object") {
             const summary = Object.entries(item as Record<string, unknown>)
               .filter(([, v]) => v !== null && v !== undefined && v !== "")
-              .map(([k, v]) =>
-                `${formatLabel(k)}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v)}`
+              .map(
+                ([k, v]) =>
+                  `${formatLabel(k)}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v)}`
               )
               .join(" | ");
             if (summary) addParagraph(`${indent}- ${summary}`);
@@ -268,7 +328,7 @@ export function downloadPdfReport(details: StartupDetailsResponse): void {
     };
 
     writeValue(singleAgent.outputJson);
-    doc.save(`${slugify(title)}-${slugify(singleAgent.agentName)}.pdf`);
+    doc.save(`${slugify(title)}-${slugify(singleAgent.agentName)}-v${version}.pdf`);
     return;
   }
 
@@ -305,9 +365,13 @@ export function downloadPdfReport(details: StartupDetailsResponse): void {
   addParagraph(`Threats: ${report.swotAnalysis.threats.join("; ")}`);
 
   addHeading("17. Risk Assessment");
-  addParagraph(`Overall Risk Level: ${report.riskAssessment.overallRiskLevel} — ${report.riskAssessment.summary}`);
+  addParagraph(
+    `Overall Risk Level: ${report.riskAssessment.overallRiskLevel} — ${report.riskAssessment.summary}`
+  );
   for (const r of report.riskAssessment.topRisks) {
-    addParagraph(`- [${r.category}] ${r.title} (Likelihood ${r.likelihood}/10, Impact ${r.impact}/10): ${r.mitigation}`);
+    addParagraph(
+      `- [${r.category}] ${r.title} (Likelihood ${r.likelihood}/10, Impact ${r.impact}/10): ${r.mitigation}`
+    );
   }
 
   addHeading("18. Growth Opportunities");
@@ -336,10 +400,76 @@ export function downloadPdfReport(details: StartupDetailsResponse): void {
     );
   }
 
+  // Extended Strategic Sections
+  const market = details.agents.find((a) => a.agentKey === "market_research")?.outputJson as
+    | MarketResearchOutput
+    | undefined;
+  const customer = details.agents.find((a) => a.agentKey === "customer_research")?.outputJson as
+    | CustomerResearchOutput
+    | undefined;
+  const finance = details.agents.find((a) => a.agentKey === "financial_risk")?.outputJson as
+    | FinancialRiskOutput
+    | undefined;
+
+  if (report.competitorGapSummary || market?.competitorGapAnalysis) {
+    addHeading("Appendix A: Competitor Gap Analysis");
+    if (report.competitorGapSummary) addParagraph(report.competitorGapSummary);
+    const gap = market?.competitorGapAnalysis;
+    if (gap) {
+      if (!report.competitorGapSummary) addParagraph(gap.overview);
+      for (const item of gap.marketGaps) {
+        addParagraph(`- Gap: ${item.gapTitle} — ${item.description} (${item.opportunitySizeNote})`);
+      }
+      for (const feat of gap.differentiatingFeatures) {
+        addParagraph(`- [${feat.priority}] ${feat.feature} (solves: ${feat.solvesGap})`);
+      }
+    }
+  }
+
+  if (report.scenarioAnalysisSummary || finance?.detailedScenarioAnalysis) {
+    addHeading("Appendix B: Financial Scenario Analysis");
+    if (report.scenarioAnalysisSummary) addParagraph(report.scenarioAnalysisSummary);
+    const dsa = finance?.detailedScenarioAnalysis;
+    if (dsa) {
+      addParagraph(`Note: ${dsa.methodologyDisclaimer}`);
+      for (const s of [dsa.optimistic, dsa.realistic, dsa.pessimistic]) {
+        addParagraph(
+          `${s.label}: ${s.estimatedCustomers} customers | Rev $${s.monthlyRevenueUsd.toLocaleString()}/mo | Gross Profit $${s.grossProfitMonthlyUsd.toLocaleString()}/mo | OpEx $${s.operatingExpensesMonthlyUsd.toLocaleString()}/mo | Marketing $${s.marketingExpensesMonthlyUsd.toLocaleString()}/mo | Net $${s.netProfitMonthlyUsd.toLocaleString()}/mo | Break-Even: ${s.breakEvenCustomers} customers (${s.breakEvenMonths !== null ? `${s.breakEvenMonths} mo` : "Not reached"})`
+        );
+      }
+      for (const rec of dsa.recommendations) {
+        addParagraph(`- ${rec}`);
+      }
+    }
+  }
+
+  if (report.ideaValidationSummary || customer?.startupIdeaValidation) {
+    addHeading("Appendix C: Startup Idea Validation");
+    if (report.ideaValidationSummary) addParagraph(report.ideaValidationSummary);
+    const val = customer?.startupIdeaValidation;
+    if (val) {
+      addParagraph(`Verdict: ${val.genuineProblemAssessment.verdict} — ${val.genuineProblemAssessment.summary}`);
+      addParagraph(`Evidence Notice: ${val.genuineProblemAssessment.evidenceDisclaimer}`);
+      addParagraph(`Problem-Solution Fit: ${val.problemSolutionFit.fitRating} — ${val.problemSolutionFit.summary}`);
+      for (const g of val.evidenceGaps) {
+        addParagraph(`- Evidence Gap: ${g.gap} — How to gather: ${g.howToGatherEvidence}`);
+      }
+    }
+  }
+
+  if (details.versions && details.versions.length > 0) {
+    addHeading("Appendix D: Version History");
+    for (const v of details.versions) {
+      addParagraph(
+        `v${v.versionNumber} (${new Date(v.createdAt).toLocaleString()}): ${v.changeSummary}${v.validationScore !== null ? ` | Score: ${v.validationScore}/100` : ""} | Regenerated: ${v.affectedAgents.join(", ") || "None"} | Preserved: ${v.preservedAgents.join(", ") || "None"}`
+      );
+    }
+  }
+
   if (report.limitationsNotice) {
     addHeading("Methodological Limitations");
     addParagraph(report.limitationsNotice);
   }
 
-  doc.save(`${slugify(title)}-report.pdf`);
+  doc.save(`${slugify(title)}-v${version}-report.pdf`);
 }

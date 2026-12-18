@@ -4,11 +4,15 @@ import {
   BarChart2,
   Bot,
   CheckCircle2,
+  ClipboardCheck,
   Download,
   FileSpreadsheet,
   FileText,
+  GitCompare,
+  History,
   LayoutDashboard,
   Layers,
+  Target,
   XCircle,
 } from "lucide-react";
 import {
@@ -24,22 +28,40 @@ import {
   downloadCsvReport,
   downloadJsonReport,
   downloadPdfReport,
+  downloadServerMarkdown,
 } from "../utils/exportReport";
 import { AgentReportsView } from "./AgentReportsView";
 import { ChartsSuite } from "./ChartsSuite";
 import { FullReportView } from "./FullReportView";
 import { PrototypePreview } from "./PrototypePreview";
+import { RefinementWorkspace } from "./RefinementWorkspace";
+import {
+  CompetitorGapReportView,
+  IdeaValidationReportView,
+  ScenarioAnalysisReportView,
+} from "./StrategicReportsView";
 
-type DashboardTab = "overview" | "report" | "charts" | "agents" | "prototype";
+type DashboardTab =
+  | "overview"
+  | "report"
+  | "competitor_gap"
+  | "scenarios"
+  | "validation"
+  | "charts"
+  | "agents"
+  | "prototype"
+  | "refine";
 
 interface DashboardWorkspaceProps {
   details: StartupDetailsResponse;
   onBackHome: () => void;
+  onRefinementStarted: () => void;
 }
 
 export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   details,
   onBackHome,
+  onRefinementStarted,
 }) => {
   const { startup, agents, report } = details;
   const singleAgentKey: AgentKey | null =
@@ -71,14 +93,18 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
     (agents.find((a) => a.agentKey === "financial_risk")?.outputJson as FinancialRiskOutput) ??
     null;
 
+  const currentVersion = startup.currentVersion ?? 1;
   const totalAgents = singleAgentKey ? 1 : 5;
-  const completedAgents = agents.filter((a) => a.status === "completed").length;
+  const completedAgents = agents.filter(
+    (a) => a.status === "completed" || a.status === "preserved"
+  ).length;
   const failedAgents = agents.filter((a) => a.status === "failed");
 
   const navItems: Array<{
     id: DashboardTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
+    metaText?: string;
   }> = singleAgentKey
     ? [
         {
@@ -86,16 +112,40 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           label: `${singleAgentMeta?.shortName ?? "Agent"} Report`,
           icon: Bot,
         },
+        ...(singleAgentKey === "market_research"
+          ? [{ id: "competitor_gap" as const, label: "Competitor Gap", icon: Target }]
+          : []),
+        ...(singleAgentKey === "financial_risk"
+          ? [{ id: "scenarios" as const, label: "Scenario Analysis", icon: GitCompare }]
+          : []),
+        ...(singleAgentKey === "customer_research"
+          ? [{ id: "validation" as const, label: "Idea Validation", icon: ClipboardCheck }]
+          : []),
         ...(singleAgentKey === "product_operations" && product
           ? [{ id: "prototype" as const, label: "Prototype Preview", icon: Layers }]
           : []),
+        {
+          id: "refine",
+          label: "Refine & Versions",
+          icon: History,
+          metaText: `v${currentVersion}`,
+        },
       ]
     : [
         { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
         { id: "report", label: "21-Section Report", icon: FileText },
+        { id: "competitor_gap", label: "Competitor Gap", icon: Target },
+        { id: "scenarios", label: "Scenario Analysis", icon: GitCompare },
+        { id: "validation", label: "Idea Validation", icon: ClipboardCheck },
         { id: "charts", label: "Charts & Financials", icon: BarChart2 },
         { id: "agents", label: "5 Specialist Agents", icon: Bot },
         { id: "prototype", label: "Prototype Preview", icon: Layers },
+        {
+          id: "refine",
+          label: "Refine & Versions",
+          icon: History,
+          metaText: `v${currentVersion}`,
+        },
       ];
 
   const riskColor =
@@ -128,8 +178,8 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
             </h1>
             <p className="mt-1 font-mono text-[11px] text-[#606A59] tabular-nums">
               {singleAgentMeta
-                ? `${singleAgentMeta.shortName} · Focused report`
-                : `${completedAgents}/${totalAgents} agents complete`}
+                ? `${singleAgentMeta.shortName} · v${currentVersion}`
+                : `${completedAgents}/${totalAgents} agents complete · v${currentVersion}`}
             </p>
           </div>
 
@@ -141,7 +191,10 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
                   className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                     isActive
                       ? "btn-olive text-white"
@@ -149,7 +202,16 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="truncate">{item.label}</span>
+                  {item.metaText && (
+                    <span
+                      className={`ml-auto font-mono text-[11px] tabular-nums ${
+                        isActive ? "text-[#DCECC4]" : "text-[#697362]"
+                      }`}
+                    >
+                      {item.metaText}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -159,6 +221,27 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           <div className="mt-6 border-t border-[#E6EEDC] pt-4">
             <p className="text-[11px] font-semibold text-[#5A6353]">Export Analysis</p>
             <div className="mt-2.5 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadServerMarkdown(
+                    startup.id,
+                    singleAgentKey ?? "final_report"
+                  )
+                }
+                className="flex items-center justify-between rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] px-3 py-2 text-xs font-medium text-[#222B1C] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3]/60 cursor-pointer"
+              >
+                <span>Download Markdown (.md)</span>
+                <FileText className="h-3.5 w-3.5 text-[#4F6F1F]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void downloadServerMarkdown(startup.id, "bundle")}
+                className="flex items-center justify-between rounded-xl border border-[#DCE6CE] bg-[#FAFDF7] px-3 py-2 text-xs font-medium text-[#222B1C] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3]/60 cursor-pointer"
+              >
+                <span>All Reports (.md)</span>
+                <Download className="h-3.5 w-3.5 text-[#5A6353]" />
+              </button>
               <button
                 type="button"
                 onClick={() => downloadPdfReport(details)}
@@ -307,7 +390,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                 <div className="mt-4 divide-y divide-[#E6EEDC]">
                   {AGENT_METADATA.map((meta) => {
                     const run = agents.find((a) => a.agentKey === meta.key);
-                    const ok = run?.status === "completed";
+                    const ok = run?.status === "completed" || run?.status === "preserved";
                     return (
                       <div
                         key={meta.key}
@@ -326,7 +409,8 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
                         >
                           {ok ? (
                             <>
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Completed
+                              <CheckCircle2 className="h-3.5 w-3.5" />{" "}
+                              {run?.status === "preserved" ? "Preserved" : "Completed"}
                             </>
                           ) : (
                             <>
@@ -359,6 +443,30 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
 
         {activeTab === "report" && <FullReportView details={details} />}
 
+        {activeTab === "competitor_gap" && (
+          <CompetitorGapReportView
+            startupId={startup.id}
+            market={market}
+            onGoRefine={() => setActiveTab("refine")}
+          />
+        )}
+
+        {activeTab === "scenarios" && (
+          <ScenarioAnalysisReportView
+            startupId={startup.id}
+            finance={finance}
+            onGoRefine={() => setActiveTab("refine")}
+          />
+        )}
+
+        {activeTab === "validation" && (
+          <IdeaValidationReportView
+            startupId={startup.id}
+            customer={customer}
+            onGoRefine={() => setActiveTab("refine")}
+          />
+        )}
+
         {activeTab === "charts" && (
           <ChartsSuite
             report={report}
@@ -369,10 +477,21 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         )}
 
         {activeTab === "agents" && (
-          <AgentReportsView agents={agents} lockedAgentKey={singleAgentKey ?? undefined} />
+          <AgentReportsView
+            agents={agents}
+            startupId={startup.id}
+            lockedAgentKey={singleAgentKey ?? undefined}
+          />
         )}
 
         {activeTab === "prototype" && <PrototypePreview product={product} />}
+
+        {activeTab === "refine" && (
+          <RefinementWorkspace
+            details={details}
+            onRefinementStarted={onRefinementStarted}
+          />
+        )}
       </main>
     </div>
   );

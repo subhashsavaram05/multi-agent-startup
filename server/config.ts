@@ -21,4 +21,5 @@ export const config = {
   databasePath: (process.env.DATABASE_PATH || "./nextgents.db").trim(),
   nodeEnv: process.env.NODE_ENV || "development",
   requestTimeoutMs: Number(process.env.GEMINI_TIMEOUT_MS || 110_000),
+  workflowTimeoutMs: Number(process.env.WORKFLOW_TIMEOUT_MS || 600_000),
 } as const;
