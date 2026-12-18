@@ -82,6 +82,7 @@ export const MarketResearchOutputSchema = z.object({
       positioning: z.string(),
       strengths: z.array(z.string()),
       weaknesses: z.array(z.string()),
+      opportunityGap: z.string().optional(),
       pricingModel: z.string(),
       marketPresenceScore: z.number().min(1).max(100),
       differentiationScore: z.number().min(1).max(100),
@@ -226,6 +227,8 @@ export type ProductOperationsOutput = z.infer<typeof ProductOperationsOutputSche
 // Agent 4: Sales & Marketing
 export const SalesMarketingOutputSchema = z.object({
   brandPositioning: z.string(),
+  brandVoice: z.string().optional(),
+  primaryBuyerPersonaSummary: z.string().optional(),
   marketingStrategy: z.string(),
   acquisitionStrategy: z.string(),
   salesChannels: z.array(
@@ -234,6 +237,7 @@ export const SalesMarketingOutputSchema = z.object({
       role: z.string(),
       expectedEfficiency: z.enum(["High", "Medium", "Experimental"]),
       priority: z.number().int().min(1).max(5),
+      estimatedCacLabel: z.string().optional(),
     })
   ),
   digitalMarketingPlan: z.string(),
@@ -286,6 +290,7 @@ export type SalesMarketingOutput = z.infer<typeof SalesMarketingOutputSchema>;
 // Agent 5: Financial & Risk
 export const FinancialRiskOutputSchema = z.object({
   initialInvestmentUsd: z.number().nonnegative(),
+  projectedRunwayMonths: z.number().nonnegative().optional(),
   startupCosts: z.array(
     z.object({
       item: z.string(),
@@ -457,6 +462,7 @@ export const CoordinatorReportSchema = z.object({
         ownerFocus: z.string(),
       })
     ),
+    thirtyDayChecklist: z.array(z.string()).optional(),
   }),
   executionRoadmap: z.array(
     z.object({

@@ -78,6 +78,7 @@ const MARKET_JSON_SCHEMA: Record<string, unknown> = {
           positioning: { type: "string" },
           strengths: { type: "array", items: { type: "string" } },
           weaknesses: { type: "array", items: { type: "string" } },
+          opportunityGap: { type: "string" },
           pricingModel: { type: "string" },
           marketPresenceScore: { type: "number" },
           differentiationScore: { type: "number" },
@@ -88,6 +89,7 @@ const MARKET_JSON_SCHEMA: Record<string, unknown> = {
           "positioning",
           "strengths",
           "weaknesses",
+          "opportunityGap",
           "pricingModel",
           "marketPresenceScore",
           "differentiationScore",
@@ -120,11 +122,11 @@ export async function runMarketResearchAgent(
   const systemInstruction = `You are the Market Research Agent at NextGents, a senior market intelligence analyst.
 Analyze the startup idea thoroughly:
 1. Industry and market overview
-2. Target market and market size (TAM, SAM, SOM) in USD millions using bottom-up or top-down transparent logic
-3. 4-6 key market trends with 1-10 impact score
+2. Target market and market size (TAM, SAM, SOM) in USD millions using bottom-up or top-down transparent logic (keep each valueLabel concise, e.g. "$950M" or "$45M (3-Yr Target)")
+3. 4-6 key market trends with 1-10 impact score (each trend phrased as one sharp, readable sentence)
 4. Customer demand dynamics
 5. Market growth potential (CAGR estimate + drivers)
-6. 3-5 realistic competitors or category alternatives (if exact pricing/share isn't externally verified, state clearly in confidenceNote)
+6. 3-5 realistic competitors or category alternatives — include concise positioning, core strength(s), weaknesses, and a crisp one-line opportunityGap showing the concrete unmet need this startup can win (if exact pricing/share isn't externally verified, state clearly in confidenceNote)
 7. Market entry opportunities & market threats
 8. Explicit data limitations & source disclosure
 
