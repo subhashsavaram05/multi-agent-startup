@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { config } from "./server/config.ts";
+import { initDatabase } from "./server/database/db.ts";
 import {
   AnalyzeStartupRequestSchema,
   RefineStartupRequestSchema,
@@ -21,16 +22,31 @@ import {
 } from "./server/services/analysisService.ts";
 
 async function createServer() {
+  await initDatabase();
+  console.log("Connected to Supabase PostgreSQL and initialized schema.");
+
   const app = express();
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(express.json({ limit: "1mb" }));
+
+  const asyncRoute =
+    (handler: (req: express.Request, res: express.Response) => Promise<void>) =>
+    (req: express.Request, res: express.Response) => {
+      handler(req, res).catch((err) => {
+        console.error("Unhandled route error:", err);
+        if (!res.headersSent) {
+          res.status(500).json({ error: "Internal server error." });
+        }
+      });
+    };
 
   // Health endpoint
   app.get("/api/health", (_req, res) => {
     res.json({
       status: "ok",
       service: "nextgents-backend",
+      database: "postgresql",
       model: config.geminiModel,
       geminiConfigured: Boolean(config.geminiApiKey),
       timestamp: new Date().toISOString(),
@@ -38,171 +54,204 @@ async function createServer() {
   });
 
   // Startup Analysis & Agent routes
-  app.get("/api/startups", (_req, res) => {
-    const items = getRecentStartups();
-    res.json({ startups: items });
-  });
+  app.get(
+    "/api/startups",
+    asyncRoute(async (_req, res) => {
+      const items = await getRecentStartups();
+      res.json({ startups: items });
+    })
+  );
 
-  app.post("/api/startup/analyze", (req, res) => {
-    if (!config.geminiApiKey) {
-      res.status(400).json({
-        error:
-          "GEMINI_API_KEY is not configured in server environment variables. Set it in Settings > Secrets to run live multi-agent analysis.",
-      });
-      return;
-    }
+  app.post(
+    "/api/startup/analyze",
+    asyncRoute(async (req, res) => {
+      if (!config.geminiApiKey) {
+        res.status(400).json({
+          error:
+            "GEMINI_API_KEY is not configured in server environment variables. Set it in Settings > Secrets to run live multi-agent analysis.",
+        });
+        return;
+      }
 
-    const parsed = AnalyzeStartupRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        error: parsed.error.issues[0]?.message || "Invalid startup idea submission.",
-        issues: parsed.error.issues,
-      });
-      return;
-    }
+      const parsed = AnalyzeStartupRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message || "Invalid startup idea submission.",
+          issues: parsed.error.issues,
+        });
+        return;
+      }
 
-    const created = startStartupAnalysis(parsed.data);
-    res.status(202).json({
-      startupId: created.id,
-      status: created.status,
-      coordinatorStage: created.coordinatorStage,
-      coordinatorStatus: created.coordinatorStatus,
-    });
-  });
-
-  app.get("/api/startup/:startupId", (req, res) => {
-    const details = getStartupDetails(req.params.startupId);
-    if (!details) {
-      res.status(404).json({ error: "Startup analysis not found." });
-      return;
-    }
-    res.json(details);
-  });
-
-  app.get("/api/startup/:startupId/agents", (req, res) => {
-    const agents = getStartupAgents(req.params.startupId);
-    if (!agents) {
-      res.status(404).json({ error: "Startup analysis not found." });
-      return;
-    }
-    res.json({ startupId: req.params.startupId, agents });
-  });
-
-  app.get("/api/startup/:startupId/report", (req, res) => {
-    const result = getStartupReport(req.params.startupId);
-    if (!result) {
-      res.status(404).json({ error: "Startup analysis not found." });
-      return;
-    }
-    if (!result.report) {
+      const created = await startStartupAnalysis(parsed.data);
       res.status(202).json({
+        startupId: created.id,
+        status: created.status,
+        coordinatorStage: created.coordinatorStage,
+        coordinatorStatus: created.coordinatorStatus,
+      });
+    })
+  );
+
+  app.get(
+    "/api/startup/:startupId",
+    asyncRoute(async (req, res) => {
+      const details = await getStartupDetails(req.params.startupId);
+      if (!details) {
+        res.status(404).json({ error: "Startup analysis not found." });
+        return;
+      }
+      res.json(details);
+    })
+  );
+
+  app.get(
+    "/api/startup/:startupId/agents",
+    asyncRoute(async (req, res) => {
+      const agents = await getStartupAgents(req.params.startupId);
+      if (!agents) {
+        res.status(404).json({ error: "Startup analysis not found." });
+        return;
+      }
+      res.json({ startupId: req.params.startupId, agents });
+    })
+  );
+
+  app.get(
+    "/api/startup/:startupId/report",
+    asyncRoute(async (req, res) => {
+      const result = await getStartupReport(req.params.startupId);
+      if (!result) {
+        res.status(404).json({ error: "Startup analysis not found." });
+        return;
+      }
+      if (!result.report) {
+        res.status(202).json({
+          startupId: req.params.startupId,
+          status: result.startup.status,
+          coordinatorStage: result.startup.coordinatorStage,
+          coordinatorStatus: result.startup.coordinatorStatus,
+          report: null,
+        });
+        return;
+      }
+      res.json({
         startupId: req.params.startupId,
         status: result.startup.status,
-        coordinatorStage: result.startup.coordinatorStage,
-        coordinatorStatus: result.startup.coordinatorStatus,
-        report: null,
+        report: result.report,
       });
-      return;
-    }
-    res.json({
-      startupId: req.params.startupId,
-      status: result.startup.status,
-      report: result.report,
-    });
-  });
+    })
+  );
 
   // Iterative refinement impact preview (zero-LLM, deterministic)
-  app.post("/api/startup/:startupId/refine/preview", (req, res) => {
-    const parsed = RefineStartupRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        error: parsed.error.issues[0]?.message || "Invalid refinement payload.",
-        issues: parsed.error.issues,
-      });
-      return;
-    }
-    const result = previewStartupRefinement(req.params.startupId, parsed.data);
-    if (result.status !== 200) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    res.json(result.data);
-  });
+  app.post(
+    "/api/startup/:startupId/refine/preview",
+    asyncRoute(async (req, res) => {
+      const parsed = RefineStartupRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message || "Invalid refinement payload.",
+          issues: parsed.error.issues,
+        });
+        return;
+      }
+      const result = await previewStartupRefinement(req.params.startupId, parsed.data);
+      if (result.status !== 200) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.json(result.data);
+    })
+  );
 
   // Apply iterative refinement (regenerates only affected agents + Coordinator)
-  app.post("/api/startup/:startupId/refine", (req, res) => {
-    if (!config.geminiApiKey) {
-      res.status(400).json({
-        error:
-          "GEMINI_API_KEY is not configured in server environment variables. Set it in Settings > Secrets to run refinement.",
-      });
-      return;
-    }
-    const parsed = RefineStartupRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        error: parsed.error.issues[0]?.message || "Invalid refinement payload.",
-        issues: parsed.error.issues,
-      });
-      return;
-    }
-    const result = startStartupRefinement(req.params.startupId, parsed.data);
-    if (result.status !== 202) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    res.status(202).json(result.data);
-  });
+  app.post(
+    "/api/startup/:startupId/refine",
+    asyncRoute(async (req, res) => {
+      if (!config.geminiApiKey) {
+        res.status(400).json({
+          error:
+            "GEMINI_API_KEY is not configured in server environment variables. Set it in Settings > Secrets to run refinement.",
+        });
+        return;
+      }
+      const parsed = RefineStartupRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message || "Invalid refinement payload.",
+          issues: parsed.error.issues,
+        });
+        return;
+      }
+      const result = await startStartupRefinement(req.params.startupId, parsed.data);
+      if (result.status !== 202) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.status(202).json(result.data);
+    })
+  );
 
   // Version history endpoints
-  app.get("/api/startup/:startupId/versions", (req, res) => {
-    const versions = getStartupVersions(req.params.startupId);
-    if (!versions) {
-      res.status(404).json({ error: "Startup analysis not found." });
-      return;
-    }
-    res.json({ startupId: req.params.startupId, versions });
-  });
+  app.get(
+    "/api/startup/:startupId/versions",
+    asyncRoute(async (req, res) => {
+      const versions = await getStartupVersions(req.params.startupId);
+      if (!versions) {
+        res.status(404).json({ error: "Startup analysis not found." });
+        return;
+      }
+      res.json({ startupId: req.params.startupId, versions });
+    })
+  );
 
-  app.get("/api/startup/:startupId/versions/:versionNumber", (req, res) => {
-    const parsedNum = Number(req.params.versionNumber);
-    if (!Number.isInteger(parsedNum) || parsedNum < 1) {
-      res.status(400).json({ error: "Version number must be a positive integer." });
-      return;
-    }
-    const snapshot = getStartupVersion(req.params.startupId, parsedNum);
-    if (!snapshot) {
-      res.status(404).json({ error: "Version snapshot not found." });
-      return;
-    }
-    res.json(snapshot);
-  });
+  app.get(
+    "/api/startup/:startupId/versions/:versionNumber",
+    asyncRoute(async (req, res) => {
+      const parsedNum = Number(req.params.versionNumber);
+      if (!Number.isInteger(parsedNum) || parsedNum < 1) {
+        res.status(400).json({ error: "Version number must be a positive integer." });
+        return;
+      }
+      const snapshot = await getStartupVersion(req.params.startupId, parsedNum);
+      if (!snapshot) {
+        res.status(404).json({ error: "Version snapshot not found." });
+        return;
+      }
+      res.json(snapshot);
+    })
+  );
 
   // Markdown report retrieval & download
-  app.get("/api/startup/:startupId/markdown/:reportKey", (req, res) => {
-    const result = getMarkdownReport(req.params.startupId, req.params.reportKey);
-    if (result.status !== 200) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    if (req.query.download === "1") {
-      const safeName = result.data.filename.replace(/[^a-z0-9.-]/gi, "");
-      res.setHeader("Content-Type", "text/markdown; charset=utf-8");
-      res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
-      res.send(result.data.markdown);
-      return;
-    }
-    res.json(result.data);
-  });
+  app.get(
+    "/api/startup/:startupId/markdown/:reportKey",
+    asyncRoute(async (req, res) => {
+      const result = await getMarkdownReport(req.params.startupId, req.params.reportKey);
+      if (result.status !== 200) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      if (req.query.download === "1") {
+        const safeName = result.data.filename.replace(/[^a-z0-9.-]/gi, "");
+        res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+        res.setHeader("Content-Disposition", `attachment; filename="${safeName}"`);
+        res.send(result.data.markdown);
+        return;
+      }
+      res.json(result.data);
+    })
+  );
 
-  app.delete("/api/startup/:startupId", (req, res) => {
-    const deleted = removeStartup(req.params.startupId);
-    if (!deleted) {
-      res.status(404).json({ error: "Startup analysis not found." });
-      return;
-    }
-    res.json({ deleted: true });
-  });
+  app.delete(
+    "/api/startup/:startupId",
+    asyncRoute(async (req, res) => {
+      const deleted = await removeStartup(req.params.startupId);
+      if (!deleted) {
+        res.status(404).json({ error: "Startup analysis not found." });
+        return;
+      }
+      res.json({ deleted: true });
+    })
+  );
 
   // Mount Vite middleware in development or serve built dist/ in production
   if (config.nodeEnv !== "production") {

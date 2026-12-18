@@ -2,23 +2,106 @@ import { GoogleGenAI } from "@google/genai";
 import type { ZodType } from "zod";
 import { config } from "../config.ts";
 
-let clientInstance: GoogleGenAI | null = null;
+const clientPool = new Map<string, GoogleGenAI>();
 
-function getClient(): GoogleGenAI {
-  if (!config.geminiApiKey) {
+function getAvailableGeminiKeys(): string[] {
+  return [config.geminiApiKey, config.geminiApiKey2, config.geminiApiKey3].filter(Boolean);
+}
+
+function getClient(apiKey?: string): GoogleGenAI {
+  const key = apiKey || config.geminiApiKey;
+  if (!key) {
     throw new GeminiServiceError(
       "GEMINI_API_KEY is not configured in server environment variables. Please configure it in Settings > Secrets.",
       400,
       false
     );
   }
-  if (!clientInstance) {
-    clientInstance = new GoogleGenAI({
-      apiKey: config.geminiApiKey,
+  let client = clientPool.get(key);
+  if (!client) {
+    client = new GoogleGenAI({
+      apiKey: key,
       httpOptions: { headers: { "User-Agent": "aistudio-build" } },
     });
+    clientPool.set(key, client);
   }
-  return clientInstance;
+  return client;
+}
+
+type ProviderTarget =
+  | { provider: "gemini"; apiKey: string; keySlot: string }
+  | { provider: "nvidia"; apiKey: string; keySlot: string };
+
+function resolveProviderTarget(agentLabel: string): ProviderTarget {
+  const label = agentLabel.toLowerCase();
+  const key1 = config.geminiApiKey;
+  const key2 = config.geminiApiKey2 || key1;
+  const key3 = config.geminiApiKey3 || key1;
+
+  if (label.includes("market research")) {
+    return { provider: "gemini", apiKey: key1, keySlot: "gemini-key-1" };
+  }
+  if (label.includes("sales & marketing")) {
+    return { provider: "gemini", apiKey: key1, keySlot: "gemini-key-1" };
+  }
+  if (label.includes("customer research")) {
+    return { provider: "gemini", apiKey: key2, keySlot: "gemini-key-2" };
+  }
+  if (label.includes("product & operations")) {
+    return { provider: "gemini", apiKey: key3, keySlot: "gemini-key-3" };
+  }
+  if (label.includes("financial & risk")) {
+    return { provider: "gemini", apiKey: key3, keySlot: "gemini-key-3" };
+  }
+  // Coordinator & any other labels (runs sequentially on lightest key)
+  return { provider: "gemini", apiKey: key2, keySlot: "gemini-key-2" };
+}
+
+async function callNvidiaNim(options: {
+  apiKey: string;
+  agentLabel: string;
+  systemInstruction: string;
+  prompt: string;
+  jsonSchema: Record<string, unknown>;
+}): Promise<string> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), config.requestTimeoutMs);
+
+  const schemaBlock = JSON.stringify(options.jsonSchema);
+  const fullSystem = `${options.systemInstruction}\n\nOUTPUT FORMAT REQUIREMENT:\nReturn ONLY a single valid JSON object (no markdown fences, no commentary) that strictly conforms to this JSON Schema:\n${schemaBlock}`;
+
+  try {
+    const response = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${options.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: config.nvidiaModel,
+        messages: [
+          { role: "system", content: fullSystem },
+          { role: "user", content: options.prompt },
+        ],
+        temperature: 0.2,
+        max_tokens: 8192,
+        response_format: { type: "json_object" },
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => response.statusText);
+      throw new Error(`NVIDIA API ${response.status}: ${errText}`);
+    }
+
+    const data = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string | null } }>;
+    };
+    return data.choices?.[0]?.message?.content ?? "";
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export class GeminiServiceError extends Error {
@@ -107,7 +190,10 @@ export async function generateStructuredJson<T>(options: {
   maxRetries?: number;
   timeoutMs?: number;
 }): Promise<T> {
-  const ai = getClient();
+  let target = resolveProviderTarget(options.agentLabel);
+  const triedGeminiKeys = new Set<string>(
+    target.provider === "gemini" ? [target.apiKey] : []
+  );
   const maxRetries = options.maxRetries ?? 2;
   const effectiveTimeoutMs = Math.max(
     10_000,
@@ -118,43 +204,59 @@ export async function generateStructuredJson<T>(options: {
   let activeModel =
     Date.now() < fallbackToLiteUntil ? "gemini-3.5-flash-lite" : config.geminiModel;
 
+  const callStartMs = Date.now();
+  console.log(`[LLM] ${options.agentLabel} -> ${target.provider} (${target.keySlot})`);
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
     try {
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        timeoutHandle = setTimeout(() => {
-          reject(
-            new GeminiServiceError(
-              `${options.agentLabel} timed out after ${effectiveTimeoutMs}ms`,
-              504,
-              true
-            )
-          );
-        }, effectiveTimeoutMs);
-      });
+      let rawText: string | undefined;
 
-      const interactionPromise = ai.interactions.create({
-        model: activeModel,
-        input: currentPrompt,
-        system_instruction: options.systemInstruction,
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema: options.jsonSchema,
-        },
-        ...(activeModel !== "gemini-3.5-flash-lite"
-          ? {
-              generation_config: {
-                thinking_level: options.thinkingLevel ?? "medium",
-              },
-            }
-          : {}),
-        stream: false,
-        store: false,
-      });
+      if (target.provider === "nvidia") {
+        rawText = await callNvidiaNim({
+          apiKey: target.apiKey,
+          agentLabel: options.agentLabel,
+          systemInstruction: options.systemInstruction,
+          prompt: currentPrompt,
+          jsonSchema: options.jsonSchema,
+        });
+      } else {
+        const ai = getClient(target.apiKey);
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeoutHandle = setTimeout(() => {
+            reject(
+              new GeminiServiceError(
+                `${options.agentLabel} timed out after ${effectiveTimeoutMs}ms`,
+                504,
+                true
+              )
+            );
+          }, effectiveTimeoutMs);
+        });
 
-      const interaction = await Promise.race([interactionPromise, timeoutPromise]);
-      const rawText = interaction.output_text;
+        const interactionPromise = ai.interactions.create({
+          model: activeModel,
+          input: currentPrompt,
+          system_instruction: options.systemInstruction,
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: options.jsonSchema,
+          },
+          ...(activeModel !== "gemini-3.5-flash-lite"
+            ? {
+                generation_config: {
+                  thinking_level: options.thinkingLevel ?? "medium",
+                },
+              }
+            : {}),
+          stream: false,
+          store: false,
+        });
+
+        const interaction = await Promise.race([interactionPromise, timeoutPromise]);
+        rawText = interaction.output_text;
+      }
 
       if (!rawText || !rawText.trim()) {
         throw new GeminiServiceError(`${options.agentLabel} returned an empty response.`, 502, true);
@@ -194,14 +296,32 @@ export async function generateStructuredJson<T>(options: {
         throw lastError;
       }
 
+      const elapsedSec = ((Date.now() - callStartMs) / 1000).toFixed(1);
+      console.log(
+        `[LLM] ${options.agentLabel} completed in ${elapsedSec}s (${target.provider}/${target.keySlot}, attempt ${attempt + 1})`
+      );
       return validated.data;
     } catch (err) {
       const classified = classifyGeminiError(err);
       lastError = classified;
-      if (classified.statusCode === 429 && activeModel !== "gemini-3.5-flash-lite") {
-        activeModel = "gemini-3.5-flash-lite";
-        fallbackToLiteUntil = Date.now() + 10 * 60_000;
-        continue;
+      if (classified.statusCode === 429) {
+        const nextGeminiKey = getAvailableGeminiKeys().find((k) => !triedGeminiKeys.has(k));
+        if (nextGeminiKey) {
+          triedGeminiKeys.add(nextGeminiKey);
+          target = { provider: "gemini", apiKey: nextGeminiKey, keySlot: "gemini-fallback" };
+          console.log(`[LLM] ${options.agentLabel} 429 -> rotating to ${target.keySlot}`);
+          continue;
+        }
+        if (target.provider === "gemini" && config.nvidiaApiKey) {
+          target = { provider: "nvidia", apiKey: config.nvidiaApiKey, keySlot: "nvidia-fallback" };
+          console.log(`[LLM] ${options.agentLabel} 429 -> falling back to ${target.keySlot}`);
+          continue;
+        }
+        if (activeModel !== "gemini-3.5-flash-lite") {
+          activeModel = "gemini-3.5-flash-lite";
+          fallbackToLiteUntil = Date.now() + 10 * 60_000;
+          continue;
+        }
       }
       if (!classified.retryable || attempt >= maxRetries) {
         throw classified;

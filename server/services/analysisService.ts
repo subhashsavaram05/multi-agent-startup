@@ -40,9 +40,9 @@ import {
   slugifyFilename,
 } from "./reportMarkdown.ts";
 
-export function startStartupAnalysis(request: AnalyzeStartupRequest) {
+export async function startStartupAnalysis(request: AnalyzeStartupRequest) {
   const startupId = randomUUID();
-  const record = createStartupRecord({
+  const record = await createStartupRecord({
     id: startupId,
     idea: request.idea,
     industry: request.industry ?? "",
@@ -60,50 +60,50 @@ export function startStartupAnalysis(request: AnalyzeStartupRequest) {
   return record;
 }
 
-export function getStartupDetails(startupId: string) {
-  const startup = getStartupById(startupId);
+export async function getStartupDetails(startupId: string) {
+  const startup = await getStartupById(startupId);
   if (!startup) return null;
-  const agents = getAgentRunsByStartupId(startupId);
-  const report = getFinalReportByStartupId(startupId);
-  const versions = listStartupVersions(startupId);
+  const agents = await getAgentRunsByStartupId(startupId);
+  const report = await getFinalReportByStartupId(startupId);
+  const versions = await listStartupVersions(startupId);
   return { startup, agents, report, versions };
 }
 
-export function getStartupAgents(startupId: string) {
-  const startup = getStartupById(startupId);
+export async function getStartupAgents(startupId: string) {
+  const startup = await getStartupById(startupId);
   if (!startup) return null;
   return getAgentRunsByStartupId(startupId);
 }
 
-export function getStartupReport(startupId: string) {
-  const startup = getStartupById(startupId);
+export async function getStartupReport(startupId: string) {
+  const startup = await getStartupById(startupId);
   if (!startup) return null;
-  const report = getFinalReportByStartupId(startupId);
+  const report = await getFinalReportByStartupId(startupId);
   return { startup, report };
 }
 
-export function getRecentStartups() {
+export async function getRecentStartups() {
   return listStartups(25);
 }
 
-export function removeStartup(startupId: string) {
+export async function removeStartup(startupId: string) {
   return deleteStartupById(startupId);
 }
 
-export function getStartupVersions(startupId: string) {
-  const startup = getStartupById(startupId);
+export async function getStartupVersions(startupId: string) {
+  const startup = await getStartupById(startupId);
   if (!startup) return null;
   return listStartupVersions(startupId);
 }
 
-export function getStartupVersion(startupId: string, versionNumber: number) {
-  const startup = getStartupById(startupId);
+export async function getStartupVersion(startupId: string, versionNumber: number) {
+  const startup = await getStartupById(startupId);
   if (!startup) return null;
   return getStartupVersionSnapshot(startupId, versionNumber);
 }
 
-export function previewStartupRefinement(startupId: string, request: RefineStartupRequest) {
-  const startup = getStartupById(startupId);
+export async function previewStartupRefinement(startupId: string, request: RefineStartupRequest) {
+  const startup = await getStartupById(startupId);
   if (!startup) return { error: "Startup analysis not found.", status: 404 as const };
   const plan = analyzeRefinementImpact(startup, request);
   return {
@@ -118,8 +118,8 @@ export function previewStartupRefinement(startupId: string, request: RefineStart
   };
 }
 
-export function startStartupRefinement(startupId: string, request: RefineStartupRequest) {
-  const startup = getStartupById(startupId);
+export async function startStartupRefinement(startupId: string, request: RefineStartupRequest) {
+  const startup = await getStartupById(startupId);
   if (!startup) return { error: "Startup analysis not found.", status: 404 as const };
   if (isStartupRunning(startupId) || startup.status === "running" || startup.status === "pending") {
     return {
@@ -143,14 +143,14 @@ export function startStartupRefinement(startupId: string, request: RefineStartup
   }
 
   // Ensure the current state is captured as a version snapshot before overwriting
-  const existingVersions = listStartupVersions(startupId);
+  const existingVersions = await listStartupVersions(startupId);
   const hasCurrentSnapshot = existingVersions.some(
     (v) => v.versionNumber === startup.currentVersion
   );
   if (!hasCurrentSnapshot) {
-    const currentAgents = getAgentRunsByStartupId(startupId);
-    const currentReport = getFinalReportByStartupId(startupId);
-    saveStartupVersion({
+    const currentAgents = await getAgentRunsByStartupId(startupId);
+    const currentReport = await getFinalReportByStartupId(startupId);
+    await saveStartupVersion({
       startupId,
       versionNumber: startup.currentVersion,
       changeSummary: startup.currentVersion === 1 ? "Initial analysis" : `Version ${startup.currentVersion}`,
@@ -166,7 +166,7 @@ export function startStartupRefinement(startupId: string, request: RefineStartup
   const nextVersion = startup.currentVersion + 1;
 
   // Update startup record with new inputs and running state
-  updateStartupState(startupId, {
+  await updateStartupState(startupId, {
     idea: plan.nextValues.idea,
     industry: plan.nextValues.industry,
     targetLocation: plan.nextValues.targetLocation,
@@ -184,11 +184,11 @@ export function startStartupRefinement(startupId: string, request: RefineStartup
 
   // Mark ONLY affected agents as refining; mark unaffected agents as preserved (leaving outputJson intact!)
   for (const key of plan.affectedAgents) {
-    ensureAgentRunRow(startupId, key);
-    updateAgentRun(startupId, key, { status: "refining", errorMessage: null });
+    await ensureAgentRunRow(startupId, key);
+    await updateAgentRun(startupId, key, { status: "refining", errorMessage: null });
   }
   for (const key of plan.preservedAgents) {
-    updateAgentRun(startupId, key, { status: "preserved" });
+    await updateAgentRun(startupId, key, { status: "preserved" });
   }
 
   void runRefinementWorkflow(startupId, plan, nextVersion);
@@ -215,17 +215,17 @@ export const ALLOWED_MARKDOWN_KEYS = new Set<string>([
   "bundle",
 ]);
 
-export function getMarkdownReport(startupId: string, reportKey: string) {
+export async function getMarkdownReport(startupId: string, reportKey: string) {
   if (!ALLOWED_MARKDOWN_KEYS.has(reportKey)) {
     return { error: "Unsupported report key.", status: 400 as const };
   }
-  const startup = getStartupById(startupId);
+  const startup = await getStartupById(startupId);
   if (!startup) return { error: "Startup analysis not found.", status: 404 as const };
 
   const slug = slugifyFilename(startup.briefJson?.startupTitle || startup.idea.slice(0, 48));
   const versionSuffix = `v${startup.currentVersion}`;
-  const agents = getAgentRunsByStartupId(startupId);
-  const report = getFinalReportByStartupId(startupId);
+  const agents = await getAgentRunsByStartupId(startupId);
+  const report = await getFinalReportByStartupId(startupId);
 
   if ((AGENT_KEYS as readonly string[]).includes(reportKey)) {
     const key = reportKey as AgentKey;
@@ -299,8 +299,8 @@ export function getMarkdownReport(startupId: string, reportKey: string) {
     if (!report) {
       return { error: "Consolidated final report is not available yet.", status: 404 as const };
     }
-    const stored = getFinalReportMarkdownByStartupId(startupId);
-    const versions = listStartupVersions(startupId);
+    const stored = await getFinalReportMarkdownByStartupId(startupId);
+    const versions = await listStartupVersions(startupId);
     const markdown = stored || buildFinalCoordinatorMarkdown({ startup, report, versions });
     return {
       status: 200 as const,
@@ -312,7 +312,7 @@ export function getMarkdownReport(startupId: string, reportKey: string) {
     };
   }
 
-  const versions = listStartupVersions(startupId);
+  const versions = await listStartupVersions(startupId);
   return {
     status: 200 as const,
     data: {

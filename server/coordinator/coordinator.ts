@@ -345,7 +345,7 @@ async function executeSingleAgent(
   deadlineMs?: number
 ): Promise<unknown> {
   const startedAt = new Date().toISOString();
-  updateAgentRun(startupId, agentKey, {
+  await updateAgentRun(startupId, agentKey, {
     status: refinementFeedback ? "refining" : "running",
     attemptCount: attemptNumber,
     startedAt,
@@ -376,12 +376,12 @@ async function executeSingleAgent(
         break;
     }
 
-    const startupSnap = getStartupById(startupId);
+    const startupSnap = await getStartupById(startupId);
     const markdownReport = startupSnap
       ? buildAgentMarkdownReport(agentKey, result, startupSnap)
       : null;
 
-    updateAgentRun(startupId, agentKey, {
+    await updateAgentRun(startupId, agentKey, {
       status: "completed",
       outputJson: result,
       markdownReport,
@@ -391,7 +391,7 @@ async function executeSingleAgent(
     return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    updateAgentRun(startupId, agentKey, {
+    await updateAgentRun(startupId, agentKey, {
       status: "failed",
       errorMessage: message,
       completedAt: new Date().toISOString(),
@@ -832,7 +832,7 @@ export async function runCoordinatorWorkflow(
   activeRuns.add(startupId);
 
   try {
-    updateStartupState(startupId, {
+    await updateStartupState(startupId, {
       status: "running",
       coordinatorStage: "structuring",
       coordinatorStatus:
@@ -844,7 +844,7 @@ export async function runCoordinatorWorkflow(
     const brief = buildInitialBrief(request);
 
     if (selectedAgent !== "coordinator") {
-      updateStartupState(startupId, {
+      await updateStartupState(startupId, {
         briefJson: brief,
         coordinatorStage: "dispatching_agents",
         coordinatorStatus: `Running ${AGENT_LABELS[selectedAgent]}`,
@@ -852,15 +852,15 @@ export async function runCoordinatorWorkflow(
 
       await executeSingleAgent(startupId, selectedAgent, brief, request.idea, 1, undefined, deadlineMs);
 
-      updateStartupState(startupId, {
+      await updateStartupState(startupId, {
         status: "completed",
         coordinatorStage: "completed",
         coordinatorStatus: `${AGENT_LABELS[selectedAgent]} report completed`,
       });
 
-      const completedStartup = getStartupById(startupId);
+      const completedStartup = await getStartupById(startupId);
       if (completedStartup) {
-        saveStartupVersion({
+        await saveStartupVersion({
           startupId,
           versionNumber: 1,
           changeSummary: `Initial ${AGENT_LABELS[selectedAgent]} analysis`,
@@ -868,14 +868,14 @@ export async function runCoordinatorWorkflow(
           affectedAgents: [selectedAgent],
           preservedAgents: [],
           startup: completedStartup,
-          agents: getAgentRunsByStartupId(startupId),
+          agents: await getAgentRunsByStartupId(startupId),
           report: null,
         });
       }
       return;
     }
 
-    updateStartupState(startupId, {
+    await updateStartupState(startupId, {
       briefJson: brief,
       coordinatorStage: "dispatching_agents",
       coordinatorStatus: "Running 5 specialist AI agents concurrently",
@@ -905,7 +905,7 @@ export async function runCoordinatorWorkflow(
     const succeededCount = AGENT_KEYS.length - failedAgents.length;
     if (succeededCount === 0) {
       const firstErr = failedAgents[0]?.error || "All specialist agents failed.";
-      updateStartupState(startupId, {
+      await updateStartupState(startupId, {
         status: "failed",
         coordinatorStage: "failed",
         coordinatorStatus: "Analysis failed across all specialist agents",
@@ -917,7 +917,7 @@ export async function runCoordinatorWorkflow(
     // Stage 3: Cross-agent consistency audit (only if plenty of time remains in 10-min budget)
     const auditNotes: string[] = [];
     if (succeededCount >= 2 && remainingBudgetMs(deadlineMs) > 150_000) {
-      updateStartupState(startupId, {
+      await updateStartupState(startupId, {
         coordinatorStage: "auditing",
         coordinatorStatus: "Auditing agent outputs for gaps and contradictions",
       });
@@ -936,7 +936,7 @@ export async function runCoordinatorWorkflow(
           actionableRefinements.length > 0 &&
           remainingBudgetMs(deadlineMs) > 120_000
         ) {
-          updateStartupState(startupId, {
+          await updateStartupState(startupId, {
             coordinatorStage: "refining",
             coordinatorStatus: `Requesting targeted refinement from ${actionableRefinements
               .map((r) => AGENT_LABELS[r.agentKey])
@@ -957,7 +957,8 @@ export async function runCoordinatorWorkflow(
             )
           );
 
-          refineSettled.forEach((outcome, idx) => {
+          for (let idx = 0; idx < refineSettled.length; idx++) {
+            const outcome = refineSettled[idx];
             const targetKey = actionableRefinements[idx].agentKey;
             if (outcome.status === "fulfilled") {
               (resultsBag as Record<string, unknown>)[targetKey] = outcome.value;
@@ -967,8 +968,8 @@ export async function runCoordinatorWorkflow(
             } else {
               const priorOutput = (resultsBag as Record<string, unknown>)[targetKey];
               if (priorOutput) {
-                const snap = getStartupById(startupId);
-                updateAgentRun(startupId, targetKey, {
+                const snap = await getStartupById(startupId);
+                await updateAgentRun(startupId, targetKey, {
                   status: "completed",
                   outputJson: priorOutput,
                   markdownReport: snap ? buildAgentMarkdownReport(targetKey, priorOutput, snap) : null,
@@ -976,7 +977,7 @@ export async function runCoordinatorWorkflow(
                 });
               }
             }
-          });
+          }
         }
       } catch (auditErr) {
         auditNotes.push(
@@ -990,7 +991,7 @@ export async function runCoordinatorWorkflow(
     }
 
     // Stage 4: Synthesize all outputs into the consolidated report
-    updateStartupState(startupId, {
+    await updateStartupState(startupId, {
       coordinatorStage: "synthesizing",
       coordinatorStatus: "Synthesizing consolidated startup report, gaps, scenarios, and validation",
     });
@@ -1008,7 +1009,7 @@ export async function runCoordinatorWorkflow(
     });
 
     const finalStatus = failedAgents.length > 0 ? "partial" : "completed";
-    updateStartupState(startupId, {
+    await updateStartupState(startupId, {
       status: finalStatus,
       coordinatorStage: "completed",
       coordinatorStatus:
@@ -1019,16 +1020,16 @@ export async function runCoordinatorWorkflow(
               .join(", ")} failed)`,
     });
 
-    const completedStartup = getStartupById(startupId)!;
-    const versions = listStartupVersions(startupId);
+    const completedStartup = (await getStartupById(startupId))!;
+    const versions = await listStartupVersions(startupId);
     const finalMarkdown = buildFinalCoordinatorMarkdown({
       startup: completedStartup,
       report: finalReport,
       versions,
     });
-    saveFinalReport(startupId, finalReport, finalMarkdown);
+    await saveFinalReport(startupId, finalReport, finalMarkdown);
 
-    saveStartupVersion({
+    await saveStartupVersion({
       startupId,
       versionNumber: 1,
       changeSummary: "Initial 5-agent analysis and Coordinator report",
@@ -1036,17 +1037,21 @@ export async function runCoordinatorWorkflow(
       affectedAgents: AGENT_KEYS.filter((k) => Boolean((resultsBag as Record<string, unknown>)[k])),
       preservedAgents: [],
       startup: completedStartup,
-      agents: getAgentRunsByStartupId(startupId),
+      agents: await getAgentRunsByStartupId(startupId),
       report: finalReport,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    updateStartupState(startupId, {
-      status: "failed",
-      coordinatorStage: "failed",
-      coordinatorStatus: "Coordinator orchestration failed",
-      errorMessage: message,
-    });
+    try {
+      await updateStartupState(startupId, {
+        status: "failed",
+        coordinatorStage: "failed",
+        coordinatorStatus: "Coordinator orchestration failed",
+        errorMessage: message,
+      });
+    } catch (dbErr) {
+      console.error("[Coordinator] Failed to persist error state:", dbErr);
+    }
   } finally {
     activeRuns.delete(startupId);
   }
@@ -1060,7 +1065,7 @@ export async function runRefinementWorkflow(
   const deadlineMs = Date.now() + config.workflowTimeoutMs;
   activeRuns.add(startupId);
 
-  const priorRuns = getAgentRunsByStartupId(startupId);
+  const priorRuns = await getAgentRunsByStartupId(startupId);
   const priorOutputs = new Map<AgentKey, { output: unknown; markdown: string | null; attemptCount: number }>();
   for (const r of priorRuns) {
     if (r.outputJson !== null) {
@@ -1073,7 +1078,7 @@ export async function runRefinementWorkflow(
   }
 
   try {
-    const startupBefore = getStartupById(startupId);
+    const startupBefore = await getStartupById(startupId);
     if (!startupBefore) return;
     const isSingle = startupBefore.selectedAgent !== "coordinator";
     const brief = buildInitialBrief(plan.nextValues);
@@ -1088,7 +1093,7 @@ export async function runRefinementWorkflow(
     if (plan.changeNotes) changeSummaryParts.push(plan.changeNotes);
     const changeSummary = changeSummaryParts.join(" — ") || `Refinement v${nextVersion}`;
 
-    updateStartupState(startupId, {
+    await updateStartupState(startupId, {
       briefJson: brief,
       coordinatorStage: "refining",
       coordinatorStatus: `Regenerating ${plan.affectedAgents.map((k) => AGENT_LABELS[k]).join(", ")} (preserving ${plan.preservedAgents.length} unaffected)`,
@@ -1131,12 +1136,13 @@ export async function runRefinementWorkflow(
       const prior = priorOutputs.get(key);
       if (prior) {
         (resultsBag as Record<string, unknown>)[key] = prior.output;
-        updateAgentRun(startupId, key, { status: "completed" });
+        await updateAgentRun(startupId, key, { status: "completed" });
       }
     }
 
     // Collect newly regenerated agents (falling back to previous output if an affected agent failed)
-    settled.forEach((outcome, idx) => {
+    for (let idx = 0; idx < settled.length; idx++) {
+      const outcome = settled[idx];
       const key = plan.affectedAgents[idx];
       if (outcome.status === "fulfilled") {
         (resultsBag as Record<string, unknown>)[key] = outcome.value;
@@ -1148,7 +1154,7 @@ export async function runRefinementWorkflow(
         if (prior) {
           (resultsBag as Record<string, unknown>)[key] = prior.output;
           preservedDuringFallback.push(key);
-          updateAgentRun(startupId, key, {
+          await updateAgentRun(startupId, key, {
             status: "completed",
             outputJson: prior.output,
             markdownReport: prior.markdown,
@@ -1156,12 +1162,12 @@ export async function runRefinementWorkflow(
           });
         }
       }
-    });
+    }
 
     if (isSingle) {
       const finalStatus =
         failedAgents.length > 0 && preservedDuringFallback.length === 0 ? "failed" : failedAgents.length > 0 ? "partial" : "completed";
-      updateStartupState(startupId, {
+      await updateStartupState(startupId, {
         status: finalStatus,
         coordinatorStage: "completed",
         coordinatorStatus:
@@ -1169,9 +1175,9 @@ export async function runRefinementWorkflow(
             ? `Refinement v${nextVersion} completed`
             : `Refinement v${nextVersion} finished with warnings (previous output preserved)`,
       });
-      const updatedStartup = getStartupById(startupId);
+      const updatedStartup = await getStartupById(startupId);
       if (updatedStartup) {
-        saveStartupVersion({
+        await saveStartupVersion({
           startupId,
           versionNumber: nextVersion,
           changeSummary,
@@ -1179,15 +1185,15 @@ export async function runRefinementWorkflow(
           affectedAgents: plan.affectedAgents,
           preservedAgents: plan.preservedAgents,
           startup: updatedStartup,
-          agents: getAgentRunsByStartupId(startupId),
-          report: getFinalReportByStartupId(startupId),
+          agents: await getAgentRunsByStartupId(startupId),
+          report: await getFinalReportByStartupId(startupId),
         });
       }
       return;
     }
 
     // Re-synthesize consolidated Coordinator report from merged (updated + preserved) agents
-    updateStartupState(startupId, {
+    await updateStartupState(startupId, {
       coordinatorStage: "synthesizing",
       coordinatorStatus: `Regenerating consolidated report for Version ${nextVersion}`,
     });
@@ -1220,7 +1226,7 @@ export async function runRefinementWorkflow(
     });
 
     const finalStatus = failedAgents.length > 0 ? "partial" : "completed";
-    updateStartupState(startupId, {
+    await updateStartupState(startupId, {
       status: finalStatus,
       coordinatorStage: "completed",
       coordinatorStatus:
@@ -1229,9 +1235,9 @@ export async function runRefinementWorkflow(
           : `Refinement v${nextVersion} completed with ${failedAgents.length} warning(s)`,
     });
 
-    const updatedStartup = getStartupById(startupId)!;
-    const updatedAgents = getAgentRunsByStartupId(startupId);
-    saveStartupVersion({
+    const updatedStartup = (await getStartupById(startupId))!;
+    const updatedAgents = await getAgentRunsByStartupId(startupId);
+    await saveStartupVersion({
       startupId,
       versionNumber: nextVersion,
       changeSummary,
@@ -1243,27 +1249,31 @@ export async function runRefinementWorkflow(
       report: finalReport,
     });
 
-    const versions = listStartupVersions(startupId);
+    const versions = await listStartupVersions(startupId);
     const finalMarkdown = buildFinalCoordinatorMarkdown({
       startup: updatedStartup,
       report: finalReport,
       versions,
     });
-    saveFinalReport(startupId, finalReport, finalMarkdown);
+    await saveFinalReport(startupId, finalReport, finalMarkdown);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     // Restore preserved agents to completed so valid prior data remains usable
-    for (const key of plan.preservedAgents) {
-      if (priorOutputs.has(key)) {
-        updateAgentRun(startupId, key, { status: "completed" });
+    try {
+      for (const key of plan.preservedAgents) {
+        if (priorOutputs.has(key)) {
+          await updateAgentRun(startupId, key, { status: "completed" });
+        }
       }
+      await updateStartupState(startupId, {
+        status: "partial",
+        coordinatorStage: "completed",
+        coordinatorStatus: `Refinement v${nextVersion} encountered an error; previous version remains saved`,
+        errorMessage: message,
+      });
+    } catch (dbErr) {
+      console.error("[Coordinator] Failed to persist refinement error state:", dbErr);
     }
-    updateStartupState(startupId, {
-      status: "partial",
-      coordinatorStage: "completed",
-      coordinatorStatus: `Refinement v${nextVersion} encountered an error; previous version remains saved`,
-      errorMessage: message,
-    });
   } finally {
     activeRuns.delete(startupId);
   }
