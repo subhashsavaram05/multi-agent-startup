@@ -2,18 +2,19 @@ import { randomUUID } from "node:crypto";
 import { runCoordinatorWorkflow } from "../coordinator/coordinator.ts";
 import {
   createStartupRecord,
-  deleteStartupById,
+  deleteStartupByIdForUser,
   getAgentRunsByStartupId,
   getFinalReportByStartupId,
-  getStartupById,
-  listStartups,
+  getStartupByIdForUser,
+  listStartupsForUser,
 } from "../database/db.ts";
 import { type AnalyzeStartupRequest } from "../schemas/startup.ts";
 
-export function startStartupAnalysis(request: AnalyzeStartupRequest) {
+export function startStartupAnalysis(userId: string, request: AnalyzeStartupRequest) {
   const startupId = randomUUID();
   const record = createStartupRecord({
     id: startupId,
+    userId,
     idea: request.idea,
     industry: request.industry ?? "",
     targetLocation: request.targetLocation ?? "",
@@ -27,31 +28,31 @@ export function startStartupAnalysis(request: AnalyzeStartupRequest) {
   return record;
 }
 
-export function getStartupDetails(startupId: string) {
-  const startup = getStartupById(startupId);
+export function getStartupDetailsForUser(startupId: string, userId: string) {
+  const startup = getStartupByIdForUser(startupId, userId);
   if (!startup) return null;
   const agents = getAgentRunsByStartupId(startupId);
   const report = getFinalReportByStartupId(startupId);
   return { startup, agents, report };
 }
 
-export function getStartupAgents(startupId: string) {
-  const startup = getStartupById(startupId);
+export function getStartupAgentsForUser(startupId: string, userId: string) {
+  const startup = getStartupByIdForUser(startupId, userId);
   if (!startup) return null;
   return getAgentRunsByStartupId(startupId);
 }
 
-export function getStartupReport(startupId: string) {
-  const startup = getStartupById(startupId);
+export function getStartupReportForUser(startupId: string, userId: string) {
+  const startup = getStartupByIdForUser(startupId, userId);
   if (!startup) return null;
   const report = getFinalReportByStartupId(startupId);
   return { startup, report };
 }
 
-export function getRecentStartups() {
-  return listStartups(25);
+export function getRecentStartupsForUser(userId: string) {
+  return listStartupsForUser(userId, 25);
 }
 
-export function removeStartup(startupId: string) {
-  return deleteStartupById(startupId);
+export function removeStartupForUser(startupId: string, userId: string) {
+  return deleteStartupByIdForUser(startupId, userId);
 }

@@ -1,22 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ApiError,
+  clearAuthToken,
   deleteStartupAnalysis,
   fetchHealth,
   fetchRecentStartups,
   fetchStartupDetails,
+  logoutUser,
+  setAuthToken,
   submitStartupAnalysis,
   type AnalyzePayload,
+  type AuthResponse,
 } from "./api/client";
 import { AnalysisProgressView } from "./components/AnalysisProgressView";
+import { AuthPage, type AuthMode } from "./components/AuthPage";
 import { DashboardWorkspace } from "./components/DashboardWorkspace";
 import { LandingAndIntake } from "./components/LandingAndIntake";
 import { BrandMark, TopBar, type AppView } from "./components/TopBar";
-import type { StartupDetailsResponse, StartupRecord } from "./types/analysis";
+import type { AuthUser, StartupDetailsResponse, StartupRecord } from "./types/analysis";
+
+function getInitialViewFromPath(): AppView {
+  const pathname = window.location.pathname.toLowerCase();
+  if (pathname === "/login") return "login";
+  if (pathname === "/signup" || pathname === "/register") return "signup";
+  return "landing";
+}
+
+function syncBrowserPath(targetView: AppView): void {
+  const desired =
+    targetView === "login" ? "/login" : targetView === "signup" ? "/signup" : "/";
+  if (window.location.pathname !== desired) {
+    window.history.pushState(null, "", desired);
+  }
+}
 
 export default function App() {
-  const [view, setView] = useState<AppView>("landing");
+  const [view, setView] = useState<AppView>(getInitialViewFromPath);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<AnalyzePayload | null>(null);
+
   const [savedStartups, setSavedStartups] = useState<StartupRecord[]>([]);
-  const [loadingSaved, setLoadingSaved] = useState(true);
+  const [loadingSaved, setLoadingSaved] = useState(false);
   const [geminiConfigured, setGeminiConfigured] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -26,28 +51,64 @@ export default function App() {
 
   const intakeRef = useRef<HTMLElement | null>(null);
 
-  const loadInitialData = useCallback(async () => {
-    setLoadingSaved(true);
-    try {
-      const [healthRes, startupsRes] = await Promise.all([
-        fetchHealth().catch(() => null),
-        fetchRecentStartups().catch(() => []),
-      ]);
-      if (healthRes) {
-        setGeminiConfigured(healthRes.geminiConfigured);
-      }
-      setSavedStartups(startupsRes);
-    } finally {
-      setLoadingSaved(false);
+  const handleSessionExpired = useCallback(() => {
+    clearAuthToken();
+    setCurrentUser(null);
+    setSavedStartups([]);
+    setActiveStartupId(null);
+    setActiveDetails(null);
+    setAuthNotice("Your session expired. Please log in again to continue.");
+    setView("login");
+    syncBrowserPath("login");
+  }, []);
+
+  const loadHealth = useCallback(async () => {
+    const healthRes = await fetchHealth().catch(() => null);
+    if (healthRes) {
+      setGeminiConfigured(healthRes.geminiConfigured);
     }
   }, []);
 
+  const loadSavedStartups = useCallback(async () => {
+    setLoadingSaved(true);
+    try {
+      const startupsRes = await fetchRecentStartups();
+      setSavedStartups(startupsRes);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleSessionExpired();
+        return;
+      }
+      setSavedStartups([]);
+    } finally {
+      setLoadingSaved(false);
+    }
+  }, [handleSessionExpired]);
+
   useEffect(() => {
-    void loadInitialData();
-  }, [loadInitialData]);
+    void loadHealth();
+  }, [loadHealth]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = getInitialViewFromPath();
+      if ((next === "login" || next === "signup") && currentUser) {
+        setView("landing");
+        syncBrowserPath("landing");
+        return;
+      }
+      setView(next);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [currentUser]);
 
   const handleNavigate = (targetView: AppView, anchorId?: string) => {
+    setAuthNotice(null);
     setView(targetView);
+    if (targetView === "landing" || targetView === "login" || targetView === "signup") {
+      syncBrowserPath(targetView);
+    }
     if (targetView === "landing") {
       setTimeout(() => {
         if (anchorId && anchorId !== "top") {
@@ -61,33 +122,91 @@ export default function App() {
     }
   };
 
-  const handleStartNewAnalysis = () => {
-    setView("landing");
-    setTimeout(() => {
-      intakeRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, 40);
+  const handleOpenAuth = (mode: AuthMode, notice?: string) => {
+    setAuthNotice(notice ?? null);
+    setSubmitError(null);
+    setView(mode);
+    syncBrowserPath(mode);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const executeSubmitIdea = useCallback(
+    async (payload: AnalyzePayload) => {
+      setSubmitting(true);
+      setSubmitError(null);
+      try {
+        const res = await submitStartupAnalysis(payload);
+        setPendingDraft(null);
+        setActiveStartupId(res.startupId);
+        setActiveDetails(null);
+        setView("progress");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        void loadSavedStartups();
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          setPendingDraft(payload);
+          handleSessionExpired();
+          return;
+        }
+        setSubmitError(
+          err instanceof Error ? err.message : "Failed to submit startup analysis."
+        );
+      } finally {
+        setSubmitting(false);
+      }
+    },
+    [handleSessionExpired, loadSavedStartups]
+  );
+
   const handleSubmitIdea = async (payload: AnalyzePayload) => {
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      const res = await submitStartupAnalysis(payload);
-      setActiveStartupId(res.startupId);
-      setActiveDetails(null);
-      setView("progress");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      void loadInitialData();
-    } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : "Failed to submit startup analysis."
+    if (!currentUser) {
+      setPendingDraft(payload);
+      handleOpenAuth(
+        "signup",
+        "Create an account or log in to launch your analysis — your draft has been preserved."
       );
-    } finally {
-      setSubmitting(false);
+      return;
     }
+    await executeSubmitIdea(payload);
+  };
+
+  const handleAuthSuccess = (auth: AuthResponse) => {
+    setAuthToken(auth.token);
+    setCurrentUser(auth.user);
+    setAuthNotice(null);
+    syncBrowserPath("landing");
+
+    if (pendingDraft) {
+      const draftToRun = pendingDraft;
+      setView("landing");
+      void executeSubmitIdea(draftToRun);
+      return;
+    }
+
+    setView("landing");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    void loadSavedStartups();
+  };
+
+  const handleLogout = async () => {
+    await logoutUser();
+    setCurrentUser(null);
+    setSavedStartups([]);
+    setActiveStartupId(null);
+    setActiveDetails(null);
+    setPendingDraft(null);
+    setSubmitError(null);
+    setAuthNotice(null);
+    setView("landing");
+    syncBrowserPath("landing");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleOpenStartup = async (startup: StartupRecord) => {
+    if (!currentUser) {
+      handleOpenAuth("login", "Please log in to open your saved startup report.");
+      return;
+    }
     setActiveStartupId(startup.id);
     if (startup.status === "pending" || startup.status === "running") {
       setView("progress");
@@ -105,6 +224,10 @@ export default function App() {
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleSessionExpired();
+        return;
+      }
       setSubmitError(
         err instanceof Error ? err.message : "Could not load startup details."
       );
@@ -115,16 +238,22 @@ export default function App() {
     setActiveDetails(details);
     setView("dashboard");
     window.scrollTo({ top: 0, behavior: "smooth" });
-    void loadInitialData();
+    void loadSavedStartups();
   };
 
   const handleDeleteStartup = async (startupId: string) => {
-    await deleteStartupAnalysis(startupId);
-    if (activeStartupId === startupId) {
-      setActiveStartupId(null);
-      setActiveDetails(null);
+    try {
+      await deleteStartupAnalysis(startupId);
+      if (activeStartupId === startupId) {
+        setActiveStartupId(null);
+        setActiveDetails(null);
+      }
+      setSavedStartups((prev) => prev.filter((s) => s.id !== startupId));
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleSessionExpired();
+      }
     }
-    setSavedStartups((prev) => prev.filter((s) => s.id !== startupId));
   };
 
   return (
@@ -133,13 +262,17 @@ export default function App() {
         <TopBar
           currentView={view}
           hasActiveStartup={Boolean(activeDetails)}
+          currentUser={currentUser}
           onNavigate={handleNavigate}
-          onStartNewAnalysis={handleStartNewAnalysis}
+          onOpenAuth={(mode) => handleOpenAuth(mode)}
+          onLogout={() => void handleLogout()}
         />
 
         <div className="flex-1">
           {view === "landing" && (
             <LandingAndIntake
+              currentUser={currentUser}
+              initialDraft={pendingDraft}
               savedStartups={savedStartups}
               loadingSaved={loadingSaved}
               geminiConfigured={geminiConfigured}
@@ -148,27 +281,41 @@ export default function App() {
               onSubmitIdea={handleSubmitIdea}
               onOpenStartup={handleOpenStartup}
               onDeleteStartup={handleDeleteStartup}
+              onOpenAuth={(mode) => handleOpenAuth(mode)}
               intakeSectionRef={intakeRef}
             />
           )}
 
-          {view === "progress" && activeStartupId && (
+          {(view === "login" || view === "signup") && (
+            <AuthPage
+              mode={view}
+              notice={authNotice}
+              onSwitchMode={(nextMode) => {
+                setView(nextMode);
+                syncBrowserPath(nextMode);
+              }}
+              onAuthSuccess={handleAuthSuccess}
+              onBackHome={() => handleNavigate("landing", "top")}
+            />
+          )}
+
+          {view === "progress" && activeStartupId && currentUser && (
             <AnalysisProgressView
               startupId={activeStartupId}
               onComplete={handleAnalysisComplete}
               onBackToIntake={() => {
                 setView("landing");
-                void loadInitialData();
+                void loadSavedStartups();
               }}
             />
           )}
 
-          {view === "dashboard" && activeDetails && (
+          {view === "dashboard" && activeDetails && currentUser && (
             <DashboardWorkspace
               details={activeDetails}
               onBackHome={() => {
                 setView("landing");
-                void loadInitialData();
+                void loadSavedStartups();
               }}
             />
           )}

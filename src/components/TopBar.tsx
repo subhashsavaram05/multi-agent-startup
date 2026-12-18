@@ -1,13 +1,16 @@
 import React, { useState } from "react";
-import { Menu, X } from "lucide-react";
+import { LogOut, Menu, X } from "lucide-react";
+import type { AuthUser } from "../types/analysis";
 
-export type AppView = "landing" | "progress" | "dashboard";
+export type AppView = "landing" | "progress" | "dashboard" | "login" | "signup";
 
 interface TopBarProps {
   currentView: AppView;
   hasActiveStartup: boolean;
+  currentUser: AuthUser | null;
   onNavigate: (view: AppView, anchorId?: string) => void;
-  onStartNewAnalysis: () => void;
+  onOpenAuth: (mode: "login" | "signup") => void;
+  onLogout: () => void;
 }
 
 export const BrandMark: React.FC<{ className?: string }> = ({ className = "h-9 w-9" }) => (
@@ -35,11 +38,20 @@ export const BrandMark: React.FC<{ className?: string }> = ({ className = "h-9 w
   </svg>
 );
 
+function getUserInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "U";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 export const TopBar: React.FC<TopBarProps> = ({
   currentView,
   hasActiveStartup,
+  currentUser,
   onNavigate,
-  onStartNewAnalysis,
+  onOpenAuth,
+  onLogout,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -58,10 +70,10 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 rounded-t-[26px] border-b border-[#EEF3E6] bg-white/92 backdrop-blur-md">
-      <div className="flex items-center justify-between gap-8 px-6 py-4 sm:px-10 lg:px-14">
+      <div className="flex items-center justify-between gap-6 px-6 py-4 sm:px-10 lg:px-14">
         {/* Zone 1: Brand Wordmark */}
         <a
-          href="#top"
+          href="/"
           onClick={(e) => {
             e.preventDefault();
             handleLinkClick("top");
@@ -101,7 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </a>
             </React.Fragment>
           ))}
-          {hasActiveStartup && (
+          {currentUser && hasActiveStartup && (
             <>
               <span aria-hidden="true" className="mx-4 h-3.5 w-px bg-[#DCE5D1] shrink-0" />
               <button
@@ -117,18 +129,58 @@ export const TopBar: React.FC<TopBarProps> = ({
           )}
         </nav>
 
-        {/* Zone 3: Primary CTA */}
-        <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileOpen(false);
-              onStartNewAnalysis();
-            }}
-            className="btn-olive inline-flex items-center justify-center rounded-xl px-5 py-2.5 text-[13px] font-semibold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6F1F]"
-          >
-            Get Started
-          </button>
+        {/* Zone 3: Auth Actions */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          {currentUser ? (
+            <>
+              <div className="hidden sm:inline-flex items-center gap-2.5 rounded-xl border border-[#DCE7CA] bg-[#F5F9EE] px-3 py-1.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#466619] font-mono text-[10px] font-bold text-white">
+                  {getUserInitials(currentUser.fullName)}
+                </span>
+                <span className="max-w-[140px] truncate text-xs font-semibold text-[#1B2217]">
+                  {currentUser.fullName}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onLogout();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#C7D9AE] bg-white px-4 py-2 text-[13px] font-semibold text-[#2E460F] transition-colors hover:border-[#A4BE82] hover:bg-[#F4F8EE] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6F1F]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>Log Out</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenAuth("login");
+                }}
+                className={`hidden sm:inline-flex items-center justify-center rounded-xl border px-4 py-2 text-[13px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6F1F] ${
+                  currentView === "login"
+                    ? "border-[#4F6F1F] bg-[#EFF6E3] text-[#283B0E]"
+                    : "border-[#C7D9AE] bg-white text-[#2E460F] hover:border-[#A4BE82] hover:bg-[#F4F8EE]"
+                }`}
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenAuth("signup");
+                }}
+                className="btn-olive inline-flex items-center justify-center rounded-xl px-5 py-2 text-[13px] font-semibold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6F1F]"
+              >
+                Sign Up
+              </button>
+            </>
+          )}
 
           <button
             type="button"
@@ -149,6 +201,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="border-t border-[#E4ECDA] bg-white px-6 py-4 lg:hidden"
         >
           <div className="flex flex-col gap-1">
+            {currentUser && (
+              <div className="mb-2 flex items-center gap-2.5 rounded-xl border border-[#DCE7CA] bg-[#F5F9EE] px-3 py-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#466619] font-mono text-[10px] font-bold text-white">
+                  {getUserInitials(currentUser.fullName)}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[#111312]">
+                    {currentUser.fullName}
+                  </p>
+                  <p className="truncate text-[11px] text-[#5A6353]">{currentUser.email}</p>
+                </div>
+              </div>
+            )}
             {links.map((link) => (
               <a
                 key={link.anchorId}
@@ -164,7 +229,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {link.label}
               </a>
             ))}
-            {hasActiveStartup && (
+            {currentUser && hasActiveStartup && (
               <button
                 type="button"
                 onClick={() => {
@@ -175,6 +240,30 @@ export const TopBar: React.FC<TopBarProps> = ({
               >
                 Active Workspace
               </button>
+            )}
+            {!currentUser && (
+              <div className="mt-2 grid grid-cols-2 gap-2 border-t border-[#E6EEDC] pt-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onOpenAuth("login");
+                  }}
+                  className="rounded-xl border border-[#C7D9AE] bg-white py-2 text-xs font-semibold text-[#2E460F] hover:bg-[#F4F8EE] cursor-pointer"
+                >
+                  Login
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    onOpenAuth("signup");
+                  }}
+                  className="btn-olive rounded-xl py-2 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Sign Up
+                </button>
+              </div>
             )}
           </div>
         </nav>

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Cpu,
   Layers,
+  Lock,
   Megaphone,
   Network,
   ShieldAlert,
@@ -13,10 +14,12 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { AGENT_METADATA, type AgentKey, type StartupRecord } from "../types/analysis";
+import { AGENT_METADATA, type AgentKey, type AuthUser, type StartupRecord } from "../types/analysis";
 import type { AnalyzePayload } from "../api/client";
 
 interface LandingAndIntakeProps {
+  currentUser: AuthUser | null;
+  initialDraft?: AnalyzePayload | null;
   savedStartups: StartupRecord[];
   loadingSaved: boolean;
   geminiConfigured: boolean | null;
@@ -25,6 +28,7 @@ interface LandingAndIntakeProps {
   onSubmitIdea: (payload: AnalyzePayload) => Promise<void>;
   onOpenStartup: (startup: StartupRecord) => void;
   onDeleteStartup: (startupId: string) => Promise<void>;
+  onOpenAuth: (mode: "login" | "signup") => void;
   intakeSectionRef: React.RefObject<HTMLElement | null>;
 }
 
@@ -184,6 +188,8 @@ const PLATFORM_FEATURES = [
 ];
 
 export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
+  currentUser,
+  initialDraft,
   savedStartups,
   loadingSaved,
   geminiConfigured,
@@ -192,15 +198,16 @@ export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
   onSubmitIdea,
   onOpenStartup,
   onDeleteStartup,
+  onOpenAuth,
   intakeSectionRef,
 }) => {
   const [selectedAgent, setSelectedAgent] = useState<AgentKey>("market_research");
   const [heroImgError, setHeroImgError] = useState(false);
-  const [idea, setIdea] = useState("");
-  const [industry, setIndustry] = useState("");
-  const [targetLocation, setTargetLocation] = useState("");
-  const [budget, setBudget] = useState("");
-  const [targetCustomer, setTargetCustomer] = useState("");
+  const [idea, setIdea] = useState(initialDraft?.idea ?? "");
+  const [industry, setIndustry] = useState(initialDraft?.industry ?? "");
+  const [targetLocation, setTargetLocation] = useState(initialDraft?.targetLocation ?? "");
+  const [budget, setBudget] = useState(initialDraft?.budget ?? "");
+  const [targetCustomer, setTargetCustomer] = useState(initialDraft?.targetCustomer ?? "");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -760,7 +767,9 @@ export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
 
             <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6EEDC] pt-5">
               <p className="text-xs text-[#5A6353]">
-                Runs 5 concurrent specialist agents plus Coordinator audit and synthesis.
+                {currentUser
+                  ? "Runs 5 concurrent specialist agents plus Coordinator audit and synthesis."
+                  : "Sign in or create an account to launch and save your 5-agent analysis."}
               </p>
               <button
                 type="submit"
@@ -791,11 +800,42 @@ export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
             </p>
           </div>
           <span className="font-mono text-xs font-medium text-[#5A6353] tabular-nums">
-            {savedStartups.length} {savedStartups.length === 1 ? "report" : "reports"}
+            {currentUser
+              ? `${savedStartups.length} ${savedStartups.length === 1 ? "report" : "reports"}`
+              : "Sign in required"}
           </span>
         </div>
 
-        {loadingSaved ? (
+        {!currentUser ? (
+          <div className="mt-8 rounded-2xl border border-[#DCE6CE] bg-[#FAFDF7] p-12 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#EFF6E3] text-[#4F6F1F]">
+              <Lock className="h-5 w-5" />
+            </div>
+            <p className="mt-4 font-display text-base font-semibold text-[#111312]">
+              Sign in to access your saved reports
+            </p>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#5A6353]">
+              Your startup analyses are private to your account. Log in or create a free workspace to view and manage completed evaluations.
+            </p>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => onOpenAuth("login")}
+                className="inline-flex items-center justify-center rounded-xl border border-[#C7D9AE] bg-white px-4 py-2 text-xs font-semibold text-[#2E460F] transition-colors hover:bg-[#F3F8EB] cursor-pointer"
+              >
+                Log In
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAuth("signup")}
+                className="btn-olive inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+              >
+                <span>Create Account</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        ) : loadingSaved ? (
           <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((n) => (
               <div

@@ -10,14 +10,53 @@ import {
   type StartupRecord,
 } from "../schemas/startup.ts";
 
+export interface UserRow {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SessionWithUserRow {
+  tokenHash: string;
+  userId: string;
+  expiresAt: string;
+  user: UserRow;
+}
+
 const db = new DatabaseSync(config.databasePath);
 
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
 
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    full_name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    role TEXT NOT NULL DEFAULT '',
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+  CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
+
   CREATE TABLE IF NOT EXISTS startups (
     id TEXT PRIMARY KEY,
+    user_id TEXT,
     idea TEXT NOT NULL,
     industry TEXT NOT NULL DEFAULT '',
     target_location TEXT NOT NULL DEFAULT '',
@@ -29,7 +68,8 @@ db.exec(`
     brief_json TEXT,
     error_message TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
   );
 
   CREATE TABLE IF NOT EXISTS agent_runs (
@@ -56,6 +96,13 @@ db.exec(`
   );
 `);
 
+// Idempotent migration for pre-existing SQLite databases created before user accounts
+const startupColumns = db.prepare(`PRAGMA table_info(startups)`).all() as Array<{ name: string }>;
+if (!startupColumns.some((col) => col.name === "user_id")) {
+  db.exec(`ALTER TABLE startups ADD COLUMN user_id TEXT`);
+}
+db.exec(`CREATE INDEX IF NOT EXISTS idx_startups_user_id ON startups(user_id)`);
+
 function parseJsonSafe<T>(raw: unknown): T | null {
   if (typeof raw !== "string" || !raw) return null;
   try {
@@ -63,6 +110,18 @@ function parseJsonSafe<T>(raw: unknown): T | null {
   } catch {
     return null;
   }
+}
+
+function mapUserRow(row: Record<string, unknown>): UserRow {
+  return {
+    id: String(row.id),
+    fullName: String(row.full_name),
+    email: String(row.email),
+    role: String(row.role ?? ""),
+    passwordHash: String(row.password_hash),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
 }
 
 function mapStartupRow(row: Record<string, unknown>): StartupRecord {
@@ -98,8 +157,92 @@ function mapAgentRow(row: Record<string, unknown>): AgentRunRecord {
   };
 }
 
+// --- Users & Sessions ---
+
+export function createUser(input: {
+  id: string;
+  fullName: string;
+  email: string;
+  role: string;
+  passwordHash: string;
+}): UserRow {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO users (id, full_name, email, role, password_hash, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(input.id, input.fullName, input.email, input.role, input.passwordHash, now, now);
+
+  return getUserById(input.id)!;
+}
+
+export function getUserByEmail(email: string): UserRow | null {
+  const row = db
+    .prepare(`SELECT * FROM users WHERE email = ?`)
+    .get(email) as Record<string, unknown> | undefined;
+  return row ? mapUserRow(row) : null;
+}
+
+export function getUserById(userId: string): UserRow | null {
+  const row = db
+    .prepare(`SELECT * FROM users WHERE id = ?`)
+    .get(userId) as Record<string, unknown> | undefined;
+  return row ? mapUserRow(row) : null;
+}
+
+export function createSession(input: {
+  tokenHash: string;
+  userId: string;
+  expiresAt: string;
+}): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+     VALUES (?, ?, ?, ?)`
+  ).run(input.tokenHash, input.userId, now, input.expiresAt);
+}
+
+export function getSessionWithUser(tokenHash: string): SessionWithUserRow | null {
+  const row = db
+    .prepare(
+      `SELECT
+         s.token_hash AS s_token_hash,
+         s.user_id AS s_user_id,
+         s.expires_at AS s_expires_at,
+         u.id,
+         u.full_name,
+         u.email,
+         u.role,
+         u.password_hash,
+         u.created_at,
+         u.updated_at
+       FROM sessions s
+       INNER JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?`
+    )
+    .get(tokenHash) as Record<string, unknown> | undefined;
+
+  if (!row) return null;
+  return {
+    tokenHash: String(row.s_token_hash),
+    userId: String(row.s_user_id),
+    expiresAt: String(row.s_expires_at),
+    user: mapUserRow(row),
+  };
+}
+
+export function deleteSessionByTokenHash(tokenHash: string): void {
+  db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(tokenHash);
+}
+
+export function pruneExpiredSessions(nowIso: string): void {
+  db.prepare(`DELETE FROM sessions WHERE expires_at <= ?`).run(nowIso);
+}
+
+// --- Startups & Agent Runs ---
+
 export function createStartupRecord(input: {
   id: string;
+  userId: string;
   idea: string;
   industry: string;
   targetLocation: string;
@@ -109,11 +252,12 @@ export function createStartupRecord(input: {
   const now = new Date().toISOString();
   db.prepare(
     `INSERT INTO startups (
-      id, idea, industry, target_location, budget, target_customer,
+      id, user_id, idea, industry, target_location, budget, target_customer,
       status, coordinator_status, coordinator_stage, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'pending', 'Queued for analysis', 'queued', ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 'Queued for analysis', 'queued', ?, ?)`
   ).run(
     input.id,
+    input.userId,
     input.idea,
     input.industry,
     input.targetLocation,
@@ -142,16 +286,27 @@ export function getStartupById(startupId: string): StartupRecord | null {
   return row ? mapStartupRow(row) : null;
 }
 
-export function listStartups(limit = 20): Array<StartupRecord & { validationScore: number | null }> {
+export function getStartupByIdForUser(startupId: string, userId: string): StartupRecord | null {
+  const row = db
+    .prepare(`SELECT * FROM startups WHERE id = ? AND user_id = ?`)
+    .get(startupId, userId) as Record<string, unknown> | undefined;
+  return row ? mapStartupRow(row) : null;
+}
+
+export function listStartupsForUser(
+  userId: string,
+  limit = 20
+): Array<StartupRecord & { validationScore: number | null }> {
   const rows = db
     .prepare(
       `SELECT s.*, r.validation_score
        FROM startups s
        LEFT JOIN final_reports r ON r.startup_id = s.id
+       WHERE s.user_id = ?
        ORDER BY s.created_at DESC
        LIMIT ?`
     )
-    .all(limit) as Array<Record<string, unknown>>;
+    .all(userId, limit) as Array<Record<string, unknown>>;
 
   return rows.map((row) => ({
     ...mapStartupRow(row),
@@ -279,7 +434,9 @@ export function getFinalReportByStartupId(startupId: string): CoordinatorReport 
   return parseJsonSafe<CoordinatorReport>(row.report_json);
 }
 
-export function deleteStartupById(startupId: string): boolean {
-  const result = db.prepare(`DELETE FROM startups WHERE id = ?`).run(startupId);
+export function deleteStartupByIdForUser(startupId: string, userId: string): boolean {
+  const result = db
+    .prepare(`DELETE FROM startups WHERE id = ? AND user_id = ?`)
+    .run(startupId, userId);
   return Number(result.changes) > 0;
 }
