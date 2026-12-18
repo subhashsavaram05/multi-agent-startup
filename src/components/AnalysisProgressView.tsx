@@ -45,9 +45,13 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
         setDetails(data);
         setPollError(null);
 
+        const isSingle = Boolean(
+          data.startup.selectedAgent && data.startup.selectedAgent !== "coordinator"
+        );
+
         if (
           (data.startup.status === "completed" || data.startup.status === "partial") &&
-          data.report
+          (Boolean(data.report) || isSingle)
         ) {
           clearInterval(pollTimer);
           clearInterval(timer);
@@ -78,17 +82,34 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
 
   const startup = details?.startup;
   const agents = details?.agents ?? [];
+  const selectedAgent = startup?.selectedAgent ?? "coordinator";
+  const isSingleAgent = selectedAgent !== "coordinator";
+  const visibleAgentMeta = isSingleAgent
+    ? AGENT_METADATA.filter((m) => m.key === selectedAgent)
+    : AGENT_METADATA;
+  const activeSingleMeta = isSingleAgent ? visibleAgentMeta[0] : null;
+  const totalAgents = visibleAgentMeta.length;
+
   const completedCount = agents.filter((a) => a.status === "completed").length;
   const failedCount = agents.filter((a) => a.status === "failed").length;
   const isFinished =
     startup?.status === "completed" ||
     startup?.status === "partial" ||
     startup?.status === "failed";
-  const hasReport = Boolean(details?.report);
+  const hasReport =
+    Boolean(details?.report) || (isSingleAgent && startup?.status === "completed");
 
-  const stageIndex = COORDINATOR_STAGES.findIndex(
-    (s) => s.key === startup?.coordinatorStage
-  );
+  const stages = isSingleAgent
+    ? [
+        { key: "structuring", label: "01. Structuring Idea" },
+        {
+          key: "dispatching_agents",
+          label: `02. Running ${activeSingleMeta?.shortName ?? "Agent"}`,
+        },
+      ]
+    : COORDINATOR_STAGES;
+
+  const stageIndex = stages.findIndex((s) => s.key === startup?.coordinatorStage);
 
   return (
     <main className="mx-auto max-w-[1160px] px-6 py-12 sm:px-10 lg:px-14">
@@ -97,7 +118,7 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
         <div className="flex flex-col justify-between gap-4 border-b border-[#E4ECDA] pb-6 md:flex-row md:items-center">
           <div>
             <p className="text-xs font-semibold text-[#4F6F1F]">
-              Live Multi-Agent Orchestration
+              {isSingleAgent ? "Live Specialist Agent Run" : "Live Multi-Agent Orchestration"}
             </p>
             <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-[#111312]">
               {startup?.briefJson?.startupTitle || "Analyzing Startup Concept"}
@@ -113,8 +134,12 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
               <span className="font-semibold text-[#111312]">{elapsedSeconds}s</span>
             </div>
             <div>
-              <span className="text-[#697362]">Agents Done</span>{" "}
-              <span className="font-semibold text-[#111312]">{completedCount}/5</span>
+              <span className="text-[#697362]">
+                {isSingleAgent ? "Agent Done" : "Agents Done"}
+              </span>{" "}
+              <span className="font-semibold text-[#111312]">
+                {completedCount}/{totalAgents}
+              </span>
             </div>
             {failedCount > 0 && (
               <div>
@@ -125,11 +150,17 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
           </div>
         </div>
 
-        {/* Coordinator Stage Progression */}
+        {/* Workflow Progression */}
         <div className="mt-6">
-          <p className="text-xs font-semibold text-[#3B4435]">Coordinator Workflow</p>
-          <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-5">
-            {COORDINATOR_STAGES.map((stage, idx) => {
+          <p className="text-xs font-semibold text-[#3B4435]">
+            {isSingleAgent ? "Agent Workflow" : "Coordinator Workflow"}
+          </p>
+          <div
+            className={`mt-3 grid grid-cols-1 gap-2.5 ${
+              isSingleAgent ? "sm:grid-cols-2" : "sm:grid-cols-5"
+            }`}
+          >
+            {stages.map((stage, idx) => {
               const isCompleted =
                 startup?.coordinatorStage === "completed" ||
                 (stageIndex !== -1 && idx < stageIndex);
@@ -165,11 +196,17 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
           </div>
         </div>
 
-        {/* Five Specialist Agents Live Grid */}
+        {/* Specialist Agent Live Grid */}
         <div className="mt-8">
-          <p className="text-xs font-semibold text-[#3B4435]">Specialist Agent Tasks</p>
-          <div className="mt-3 grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
-            {AGENT_METADATA.map((meta) => {
+          <p className="text-xs font-semibold text-[#3B4435]">
+            {isSingleAgent ? "Selected Specialist Agent" : "Specialist Agent Tasks"}
+          </p>
+          <div
+            className={`mt-3 grid grid-cols-1 gap-3.5 ${
+              isSingleAgent ? "max-w-xl" : "md:grid-cols-2 lg:grid-cols-3"
+            }`}
+          >
+            {visibleAgentMeta.map((meta) => {
               const run = agents.find((a) => a.agentKey === meta.key);
               const status = run?.status ?? "pending";
 
@@ -291,7 +328,9 @@ export const AnalysisProgressView: React.FC<AnalysisProgressViewProps> = ({
               onClick={() => onComplete(details)}
               className="btn-olive inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white transition-all cursor-pointer"
             >
-              <span>Open Intelligence Dashboard</span>
+              <span>
+                {isSingleAgent ? "Open Agent Report" : "Open Intelligence Dashboard"}
+              </span>
               <ArrowRight className="h-4 w-4" />
             </button>
           )}

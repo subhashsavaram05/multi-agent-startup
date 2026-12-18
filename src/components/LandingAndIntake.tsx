@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Cpu,
   Layers,
-  Lock,
   Megaphone,
   Network,
   ShieldAlert,
@@ -14,56 +13,15 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { AGENT_METADATA, type AgentKey, type AuthUser, type StartupRecord } from "../types/analysis";
-import type { AnalyzePayload } from "../api/client";
+import { AGENT_METADATA, type AgentKey, type StartupRecord } from "../types/analysis";
 
 interface LandingAndIntakeProps {
-  currentUser: AuthUser | null;
-  initialDraft?: AnalyzePayload | null;
   savedStartups: StartupRecord[];
   loadingSaved: boolean;
-  geminiConfigured: boolean | null;
-  submitting: boolean;
-  submitError: string | null;
-  onSubmitIdea: (payload: AnalyzePayload) => Promise<void>;
+  onStartAnalysis: () => void;
   onOpenStartup: (startup: StartupRecord) => void;
   onDeleteStartup: (startupId: string) => Promise<void>;
-  onOpenAuth: (mode: "login" | "signup") => void;
-  intakeSectionRef: React.RefObject<HTMLElement | null>;
 }
-
-const EXAMPLE_IDEAS: Array<{ label: string; payload: AnalyzePayload }> = [
-  {
-    label: "Cold-Chain Telemetry for Independent Pharmacies",
-    payload: {
-      idea: "A low-cost wireless temperature and humidity monitoring SaaS for independent pharmacies and clinics that automatically logs vaccine storage compliance, predicts compressor failure before spoilage, and generates audit-ready regulatory PDFs.",
-      industry: "Healthcare Logistics & IoT SaaS",
-      targetLocation: "United States",
-      budget: "$25,000 initial seed",
-      targetCustomer: "Independent pharmacies and outpatient clinics with 1-5 locations",
-    },
-  },
-  {
-    label: "AI Contract & Margin Auditor for Construction Subcontractors",
-    payload: {
-      idea: "A platform for specialty trade subcontractors (electrical, HVAC, plumbing) that reviews commercial general-contractor subcontracts for hidden liability clauses, tracks change-order margin leakage in real time, and automates AIA progress billing.",
-      industry: "Construction Tech B2B SaaS",
-      targetLocation: "North America",
-      budget: "$40,000",
-      targetCustomer: "Commercial subcontractors with $2M-$25M annual revenue",
-    },
-  },
-  {
-    label: "Surplus Produce Marketplace for Urban Restaurants",
-    payload: {
-      idea: "A hyper-local B2B morning marketplace connecting regional farms and wholesale distributors with independent urban restaurants to clear imperfect or surplus fresh produce at dynamic discounts with same-day consolidated van routing.",
-      industry: "Food Supply Chain & Marketplace",
-      targetLocation: "Chicago Metro Area",
-      budget: "$15,000 lean pilot",
-      targetCustomer: "Independent restaurants and farm-to-table kitchens",
-    },
-  },
-];
 
 const AGENT_DETAILS: Record<
   AgentKey,
@@ -188,60 +146,19 @@ const PLATFORM_FEATURES = [
 ];
 
 export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
-  currentUser,
-  initialDraft,
   savedStartups,
   loadingSaved,
-  geminiConfigured,
-  submitting,
-  submitError,
-  onSubmitIdea,
+  onStartAnalysis,
   onOpenStartup,
   onDeleteStartup,
-  onOpenAuth,
-  intakeSectionRef,
 }) => {
   const [selectedAgent, setSelectedAgent] = useState<AgentKey>("market_research");
   const [heroImgError, setHeroImgError] = useState(false);
-  const [idea, setIdea] = useState(initialDraft?.idea ?? "");
-  const [industry, setIndustry] = useState(initialDraft?.industry ?? "");
-  const [targetLocation, setTargetLocation] = useState(initialDraft?.targetLocation ?? "");
-  const [budget, setBudget] = useState(initialDraft?.budget ?? "");
-  const [targetCustomer, setTargetCustomer] = useState(initialDraft?.targetCustomer ?? "");
-  const [validationError, setValidationError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const activeAgentMeta = AGENT_METADATA.find((a) => a.key === selectedAgent)!;
   const activeAgentDetail = AGENT_DETAILS[selectedAgent];
   const ActiveIcon = activeAgentDetail.icon;
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = idea.trim();
-    if (trimmed.length < 15) {
-      setValidationError(
-        "Please describe your startup idea in at least 15 characters so the five specialist agents have enough context to analyze."
-      );
-      return;
-    }
-    setValidationError(null);
-    await onSubmitIdea({
-      idea: trimmed,
-      industry: industry.trim() || undefined,
-      targetLocation: targetLocation.trim() || undefined,
-      budget: budget.trim() || undefined,
-      targetCustomer: targetCustomer.trim() || undefined,
-    });
-  };
-
-  const applyExample = (payload: AnalyzePayload) => {
-    setIdea(payload.idea);
-    setIndustry(payload.industry ?? "");
-    setTargetLocation(payload.targetLocation ?? "");
-    setBudget(payload.budget ?? "");
-    setTargetCustomer(payload.targetCustomer ?? "");
-    setValidationError(null);
-  };
 
   const handleDelete = async (e: React.MouseEvent, id: string) => {
     e.stopPropagation();
@@ -309,9 +226,7 @@ export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
             <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <button
                 type="button"
-                onClick={() =>
-                  intakeSectionRef.current?.scrollIntoView({ behavior: "smooth" })
-                }
+                onClick={onStartAnalysis}
                 className="btn-olive inline-flex items-center gap-2.5 rounded-xl px-6 py-3.5 text-sm font-semibold text-white transition-all whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6F1F]"
               >
                 <span>Get Started</span>
@@ -613,177 +528,6 @@ export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
         </div>
       </section>
 
-      {/* Startup Idea Submission Form */}
-      <section
-        id="intake"
-        ref={intakeSectionRef}
-        className="border-b border-[#E4ECDA] bg-[#F7FAF2] px-6 py-16 sm:px-10 lg:px-14 lg:py-20"
-      >
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-4">
-            <p className="text-xs font-semibold text-[#4F6F1F]">Start an Evaluation</p>
-            <h2 className="mt-2 font-display text-2xl font-bold tracking-tight text-[#111312] sm:text-3xl text-balance">
-              Submit your startup idea
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#4C5546]">
-              Describe what you plan to build, who it helps, and how it works.
-              Only the idea description is required—optional fields tighten
-              financial and geographic assumptions.
-            </p>
-
-            {geminiConfigured === false && (
-              <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs leading-relaxed text-amber-950">
-                <p className="font-semibold">Gemini API Key Not Detected</p>
-                <p className="mt-1 text-amber-900/90">
-                  Configure <code className="font-mono font-medium">GEMINI_API_KEY</code> in{" "}
-                  <span className="font-medium">Settings &gt; Secrets</span> before
-                  running a live multi-agent analysis.
-                </p>
-              </div>
-            )}
-
-            <div className="mt-7">
-              <p className="text-xs font-semibold text-[#2E4014]">
-                Try a sample startup brief
-              </p>
-              <div className="mt-2.5 flex flex-col gap-2">
-                {EXAMPLE_IDEAS.map((ex) => (
-                  <button
-                    key={ex.label}
-                    type="button"
-                    onClick={() => applyExample(ex.payload)}
-                    className="rounded-xl border border-[#D4E2C0] bg-white px-4 py-2.5 text-left text-xs font-medium text-[#2E3828] transition-colors hover:border-[#4F6F1F] hover:bg-[#EFF6E3]/60 cursor-pointer"
-                  >
-                    {ex.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-2xl border border-[#CFE0B8] bg-white p-6 sm:p-8 lg:col-span-8"
-          >
-            <div>
-              <label
-                htmlFor="startup-idea-input"
-                className="block text-sm font-semibold text-[#111312]"
-              >
-                Startup Idea Description <span className="text-[#4F6F1F]">*</span>
-              </label>
-              <textarea
-                id="startup-idea-input"
-                rows={5}
-                value={idea}
-                onChange={(e) => {
-                  setIdea(e.target.value);
-                  if (validationError) setValidationError(null);
-                }}
-                placeholder="Example: An AI-assisted preventative maintenance and parts-procurement portal for regional fleet operators with 10 to 100 commercial vans..."
-                className="mt-2 w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] px-4 py-3 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
-              />
-              <div className="mt-1.5 flex items-center justify-between text-xs text-[#606A59]">
-                <span>Minimum 15 characters</span>
-                <span className="font-mono tabular-nums">{idea.length} / 5000</span>
-              </div>
-            </div>
-
-            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="industry-input"
-                  className="block text-xs font-semibold text-[#2E3828]"
-                >
-                  Industry (Optional)
-                </label>
-                <input
-                  id="industry-input"
-                  type="text"
-                  value={industry}
-                  onChange={(e) => setIndustry(e.target.value)}
-                  placeholder="e.g. FinTech, Logistics SaaS, HealthTech"
-                  className="mt-1.5 w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] px-3.5 py-2.5 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="location-input"
-                  className="block text-xs font-semibold text-[#2E3828]"
-                >
-                  Target Location (Optional)
-                </label>
-                <input
-                  id="location-input"
-                  type="text"
-                  value={targetLocation}
-                  onChange={(e) => setTargetLocation(e.target.value)}
-                  placeholder="e.g. United States, Germany, Global"
-                  className="mt-1.5 w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] px-3.5 py-2.5 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="budget-input"
-                  className="block text-xs font-semibold text-[#2E3828]"
-                >
-                  Available Budget (Optional)
-                </label>
-                <input
-                  id="budget-input"
-                  type="text"
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  placeholder="e.g. $20,000 bootstrapped, $150k pre-seed"
-                  className="mt-1.5 w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] px-3.5 py-2.5 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="customer-input"
-                  className="block text-xs font-semibold text-[#2E3828]"
-                >
-                  Target Customer (Optional)
-                </label>
-                <input
-                  id="customer-input"
-                  type="text"
-                  value={targetCustomer}
-                  onChange={(e) => setTargetCustomer(e.target.value)}
-                  placeholder="e.g. SMB dental clinics, solo creators"
-                  className="mt-1.5 w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] px-3.5 py-2.5 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
-                />
-              </div>
-            </div>
-
-            {(validationError || submitError) && (
-              <div
-                role="alert"
-                className="mt-5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-900"
-              >
-                {validationError || submitError}
-              </div>
-            )}
-
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6EEDC] pt-5">
-              <p className="text-xs text-[#5A6353]">
-                {currentUser
-                  ? "Runs 5 concurrent specialist agents plus Coordinator audit and synthesis."
-                  : "Sign in or create an account to launch and save your 5-agent analysis."}
-              </p>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="btn-olive inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-semibold text-white transition-all disabled:cursor-not-allowed whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6F1F]"
-              >
-                <span>{submitting ? "Dispatching Agents..." : "Analyze My Startup"}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </div>
-          </form>
-        </div>
-      </section>
-
       {/* Saved Reports History */}
       <section
         id="saved-analyses"
@@ -800,42 +544,11 @@ export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
             </p>
           </div>
           <span className="font-mono text-xs font-medium text-[#5A6353] tabular-nums">
-            {currentUser
-              ? `${savedStartups.length} ${savedStartups.length === 1 ? "report" : "reports"}`
-              : "Sign in required"}
+            {savedStartups.length} {savedStartups.length === 1 ? "report" : "reports"}
           </span>
         </div>
 
-        {!currentUser ? (
-          <div className="mt-8 rounded-2xl border border-[#DCE6CE] bg-[#FAFDF7] p-12 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#EFF6E3] text-[#4F6F1F]">
-              <Lock className="h-5 w-5" />
-            </div>
-            <p className="mt-4 font-display text-base font-semibold text-[#111312]">
-              Sign in to access your saved reports
-            </p>
-            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#5A6353]">
-              Your startup analyses are private to your account. Log in or create a free workspace to view and manage completed evaluations.
-            </p>
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => onOpenAuth("login")}
-                className="inline-flex items-center justify-center rounded-xl border border-[#C7D9AE] bg-white px-4 py-2 text-xs font-semibold text-[#2E460F] transition-colors hover:bg-[#F3F8EB] cursor-pointer"
-              >
-                Log In
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenAuth("signup")}
-                className="btn-olive inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold text-white cursor-pointer"
-              >
-                <span>Create Account</span>
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
-        ) : loadingSaved ? (
+        {loadingSaved ? (
           <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((n) => (
               <div
@@ -853,13 +566,11 @@ export const LandingAndIntake: React.FC<LandingAndIntakeProps> = ({
               No saved startup reports yet
             </p>
             <p className="mt-1 text-xs text-[#5A6353]">
-              Submit your first startup idea above to launch the multi-agent analysis pipeline.
+              Submit your first startup idea to launch the multi-agent analysis pipeline.
             </p>
             <button
               type="button"
-              onClick={() =>
-                intakeSectionRef.current?.scrollIntoView({ behavior: "smooth" })
-              }
+              onClick={onStartAnalysis}
               className="mt-5 inline-flex items-center gap-2 rounded-xl border border-[#C7D9AE] bg-white px-4 py-2 text-xs font-semibold text-[#2E460F] transition-colors hover:bg-[#F3F8EB] cursor-pointer"
             >
               <span>Create First Analysis</span>

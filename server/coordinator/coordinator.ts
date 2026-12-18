@@ -382,19 +382,120 @@ function normalizeValidationScore(report: CoordinatorReport): CoordinatorReport 
   return report;
 }
 
+function normalizeTextKey(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function dedupeStringList(items: string[], seenOutside?: Set<string>): string[] {
+  const seen = new Set<string>(seenOutside);
+  const out: string[] = [];
+  for (const raw of items) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const key = normalizeTextKey(trimmed);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(trimmed);
+  }
+  return out;
+}
+
+function deduplicateCoordinatorReport(report: CoordinatorReport): CoordinatorReport {
+  const seenOpportunities = new Set<string>();
+  const keyOpportunities = dedupeStringList(report.keyOpportunities);
+  for (const item of keyOpportunities) seenOpportunities.add(normalizeTextKey(item));
+
+  const growthOpportunities = dedupeStringList(report.growthOpportunities, seenOpportunities);
+  const swotOpportunities = dedupeStringList(report.swotAnalysis.opportunities);
+
+  const seenRiskTitles = new Set<string>();
+  const topRisks = report.riskAssessment.topRisks.filter((risk) => {
+    const key = normalizeTextKey(risk.title);
+    if (!key || seenRiskTitles.has(key)) return false;
+    seenRiskTitles.add(key);
+    return true;
+  });
+
+  const seenActions = new Set<string>();
+  const prioritizedActions = report.finalCoordinatorRecommendations.prioritizedActions
+    .filter((rec) => {
+      const key = normalizeTextKey(rec.action);
+      if (!key || seenActions.has(key)) return false;
+      seenActions.add(key);
+      return true;
+    })
+    .map((rec, idx) => ({ ...rec, priority: idx + 1 }));
+
+  const executionRoadmap = report.executionRoadmap.map((step, idx) => ({
+    ...step,
+    stepNumber: idx + 1,
+    objectives: dedupeStringList(step.objectives),
+  }));
+
+  return {
+    ...report,
+    keyOpportunities,
+    growthOpportunities,
+    contradictionsAndGapsResolved: dedupeStringList(report.contradictionsAndGapsResolved),
+    swotAnalysis: {
+      strengths: dedupeStringList(report.swotAnalysis.strengths),
+      weaknesses: dedupeStringList(report.swotAnalysis.weaknesses),
+      opportunities: swotOpportunities,
+      threats: dedupeStringList(report.swotAnalysis.threats),
+    },
+    riskAssessment: {
+      ...report.riskAssessment,
+      topRisks,
+    },
+    finalCoordinatorRecommendations: {
+      ...report.finalCoordinatorRecommendations,
+      prioritizedActions,
+    },
+    executionRoadmap,
+  };
+}
+
 export async function runCoordinatorWorkflow(
   startupId: string,
   request: AnalyzeStartupRequest
 ): Promise<void> {
+  const selectedAgent = request.selectedAgent ?? "coordinator";
+
   try {
     // Stage 1: Understand & structure the startup idea
     updateStartupState(startupId, {
       status: "running",
       coordinatorStage: "structuring",
-      coordinatorStatus: "Structuring startup idea and establishing baseline assumptions",
+      coordinatorStatus:
+        selectedAgent === "coordinator"
+          ? "Structuring startup idea and establishing baseline assumptions"
+          : `Structuring startup idea for ${AGENT_LABELS[selectedAgent]}`,
     });
 
     const brief = buildInitialBrief(request);
+
+    // Focused single-agent mode: execute only the selected agent and return its report alone
+    if (selectedAgent !== "coordinator") {
+      updateStartupState(startupId, {
+        briefJson: brief,
+        coordinatorStage: "dispatching_agents",
+        coordinatorStatus: `Running ${AGENT_LABELS[selectedAgent]}`,
+      });
+
+      await executeSingleAgent(startupId, selectedAgent, brief, request.idea, 1);
+
+      updateStartupState(startupId, {
+        status: "completed",
+        coordinatorStage: "completed",
+        coordinatorStatus: `${AGENT_LABELS[selectedAgent]} report completed`,
+      });
+      return;
+    }
+
     updateStartupState(startupId, {
       briefJson: brief,
       coordinatorStage: "dispatching_agents",
@@ -508,6 +609,7 @@ export async function runCoordinatorWorkflow(
 Synthesize the specialist agent outputs into ONE cohesive, executive-grade 21-section startup intelligence report.
 CRITICAL INSTRUCTIONS:
 - Do NOT simply copy-paste or concatenate agent text. Cross-reference findings across Market, Customer, Product, Sales & Marketing, and Financial & Risk agents and explain how they connect (e.g., how WTP hypotheses inform CAC/LTV and MVP scope).
+- STRICT ANTI-DUPLICATION: Never repeat the same paragraph, sentence, bullet, competitor detail, risk, or recommendation across different sections or lists (even paraphrased). Place each distinct insight ONCE in its most appropriate section, keep keyOpportunities and growthOpportunities strictly distinct, and consolidate overlapping points across agents into a single crisp statement.
 - Populate every single field in the JSON schema specifically for this startup idea.
 - Use exact numerical values from Market Research (tamUsdMillions, samUsdMillions, somUsdMillions) when available.
 - For startupValidationScore: score each of the 7 criteria from 0-100 (for executionDifficulty, higher score = more manageable / favorable execution feasibility, and explain clearly). Set weights summing to 100%. Include a clear disclaimer that the score is not a guarantee of startup success.
@@ -534,7 +636,7 @@ ${auditNotes.join("\n")}`;
       thinkingLevel: "medium",
     });
 
-    const finalReport = normalizeValidationScore(rawReport);
+    const finalReport = deduplicateCoordinatorReport(normalizeValidationScore(rawReport));
 
     // Sync TAM/SAM/SOM numbers cleanly with Market Research agent if present
     if (resultsBag.market_research) {

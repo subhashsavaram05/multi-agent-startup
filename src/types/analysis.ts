@@ -13,6 +13,8 @@ export type AgentKey =
   | "sales_marketing"
   | "financial_risk";
 
+export type AgentMode = "coordinator" | AgentKey;
+
 export const AGENT_METADATA: Array<{
   key: AgentKey;
   name: string;
@@ -423,6 +425,7 @@ export interface StartupRecord {
   targetLocation: string;
   budget: string;
   targetCustomer: string;
+  selectedAgent: AgentMode;
   status: "pending" | "running" | "completed" | "partial" | "failed";
   coordinatorStatus: string;
   coordinatorStage: string;

@@ -206,8 +206,69 @@ export function downloadPdfReport(details: StartupDetailsResponse): void {
   y += 18;
 
   if (!report) {
-    addParagraph("Consolidated report is not yet available.");
-    doc.save(`${slugify(title)}-report.pdf`);
+    const singleAgent =
+      details.startup.selectedAgent !== "coordinator"
+        ? details.agents.find(
+            (a) => a.agentKey === details.startup.selectedAgent && a.outputJson
+          )
+        : details.agents.find((a) => a.outputJson);
+
+    if (!singleAgent?.outputJson) {
+      addParagraph("Report is not yet available.");
+      doc.save(`${slugify(title)}-report.pdf`);
+      return;
+    }
+
+    addHeading(`${singleAgent.agentName} — Focused Report`);
+    addParagraph(`Startup Idea: ${details.startup.idea}`);
+
+    const formatLabel = (key: string) =>
+      key
+        .replace(/([A-Z])/g, " $1")
+        .replace(/_/g, " ")
+        .replace(/^./, (ch) => ch.toUpperCase())
+        .trim();
+
+    const writeValue = (value: unknown, indent = ""): void => {
+      if (value === null || value === undefined || value === "") return;
+      if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+        addParagraph(`${indent}${String(value)}`);
+        return;
+      }
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item && typeof item === "object") {
+            const summary = Object.entries(item as Record<string, unknown>)
+              .filter(([, v]) => v !== null && v !== undefined && v !== "")
+              .map(([k, v]) =>
+                `${formatLabel(k)}: ${Array.isArray(v) ? v.join(", ") : typeof v === "object" ? JSON.stringify(v) : String(v)}`
+              )
+              .join(" | ");
+            if (summary) addParagraph(`${indent}- ${summary}`);
+          } else if (item !== null && item !== undefined) {
+            addParagraph(`${indent}- ${String(item)}`);
+          }
+        }
+        return;
+      }
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (!indent) {
+          addHeading(formatLabel(k));
+          writeValue(v, "  ");
+        } else if (v && typeof v === "object" && !Array.isArray(v)) {
+          addParagraph(`${indent}${formatLabel(k)}:`);
+          writeValue(v, `${indent}  `);
+        } else if (Array.isArray(v)) {
+          addParagraph(`${indent}${formatLabel(k)}:`);
+          writeValue(v, `${indent}  `);
+        } else if (v !== null && v !== undefined && v !== "") {
+          addParagraph(`${indent}${formatLabel(k)}: ${String(v)}`);
+        }
+      }
+    };
+
+    writeValue(singleAgent.outputJson);
+    doc.save(`${slugify(title)}-${slugify(singleAgent.agentName)}.pdf`);
     return;
   }
 

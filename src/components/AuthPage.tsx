@@ -2,25 +2,22 @@ import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   Eye,
   EyeOff,
-  Loader2,
   Lock,
   Mail,
   Network,
   ShieldCheck,
   User,
 } from "lucide-react";
-import { loginUser, signupUser, type AuthResponse } from "../api/client";
+import type { AuthUser } from "../types/analysis";
 
 export type AuthMode = "login" | "signup";
 
 interface AuthPageProps {
   mode: AuthMode;
-  notice?: string | null;
   onSwitchMode: (mode: AuthMode) => void;
-  onAuthSuccess: (auth: AuthResponse) => void;
+  onAuthSuccess: (user: AuthUser) => void;
   onBackHome: () => void;
 }
 
@@ -36,7 +33,6 @@ const ROLE_OPTIONS = [
 
 export const AuthPage: React.FC<AuthPageProps> = ({
   mode,
-  notice,
   onSwitchMode,
   onAuthSuccess,
   onBackHome,
@@ -50,74 +46,32 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [artError, setArtError] = useState(false);
 
   useEffect(() => {
-    setError(null);
     setPassword("");
     setConfirmPassword("");
     setShowPassword(false);
     setShowConfirmPassword(false);
   }, [mode]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedEmail = email.trim();
     const trimmedName = fullName.trim();
+    const emailHandle = trimmedEmail.includes("@")
+      ? trimmedEmail.split("@")[0].trim()
+      : trimmedEmail;
 
-    if (isSignup && trimmedName.length < 2) {
-      setError("Please enter your full name (at least 2 characters).");
-      return;
-    }
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-    if (isSignup) {
-      if (password.length < 8) {
-        setError("Password must be at least 8 characters long.");
-        return;
-      }
-      if (password !== confirmPassword) {
-        setError("Passwords do not match. Please re-enter your password.");
-        return;
-      }
-    } else if (!password) {
-      setError("Please enter your password.");
-      return;
-    }
-
-    setSubmitting(true);
-    setError(null);
-    try {
-      const response = isSignup
-        ? await signupUser({
-            fullName: trimmedName,
-            email: trimmedEmail,
-            password,
-            role: role || undefined,
-          })
-        : await loginUser({
-            email: trimmedEmail,
-            password,
-          });
-      onAuthSuccess(response);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : isSignup
-          ? "Unable to create your account right now."
-          : "Unable to log in right now."
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    // Credentials are intentionally not verified, stored, or sent to the backend.
+    onAuthSuccess({
+      id: "local-session",
+      fullName: trimmedName || emailHandle || "Founder",
+      email: trimmedEmail,
+      role: role || "",
+      createdAt: new Date().toISOString(),
+    });
   };
-
-  const passwordLongEnough = password.length >= 8;
 
   return (
     <main className="relative flex min-h-[calc(100vh-13rem)] items-center overflow-hidden bg-hero-sheet px-6 py-10 sm:px-10 sm:py-14 lg:px-14 lg:py-16">
@@ -168,8 +122,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
           <p className="mt-4 max-w-[470px] text-[15px] leading-[1.65] text-[#4C5546]">
             {isSignup
-              ? "Create a private account to run five specialist AI analysts in parallel, reconcile insights through the Coordinator, and keep every report organized."
-              : "Sign in to access your saved startup evaluations, interactive financial charts, MVP prototype previews, and downloadable intelligence reports."}
+              ? "Enter your workspace details to run five specialist AI analysts in parallel, reconcile insights through the Coordinator, and keep every report organized."
+              : "Jump right into your startup evaluations, interactive financial charts, MVP prototype previews, and downloadable intelligence reports."}
           </p>
 
           {/* Framed showcase artwork matching hero aesthetic */}
@@ -190,7 +144,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       <Network className="h-6 w-6" />
                     </div>
                     <p className="mt-3 font-display text-sm font-semibold text-[#111312]">
-                      Private Startup Intelligence Hub
+                      Startup Intelligence Hub
                     </p>
                   </div>
                 )}
@@ -203,7 +157,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </div>
               <div>
                 <p className="font-display text-xs font-bold leading-tight text-[#111312]">
-                  Private Saved Reports
+                  Saved Startup Reports
                 </p>
                 <p className="mt-0.5 text-[11px] text-[#555F4E]">
                   5 Specialists · 1 Coordinator
@@ -256,17 +210,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               </h2>
               <p className="mt-1 text-xs leading-relaxed text-[#5A6353]">
                 {isSignup
-                  ? "Enter your details below to open your private startup workspace."
-                  : "Enter your email and password to continue where you left off."}
+                  ? "Enter your details below to open your startup workspace."
+                  : "Enter your email and password to continue to the workspace."}
               </p>
             </div>
-
-            {notice && (
-              <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-[#C7DAA9] bg-[#EFF6E3]/80 px-3.5 py-2.5 text-xs leading-relaxed text-[#283B0E]">
-                <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#4F6F1F]" />
-                <span>{notice}</span>
-              </div>
-            )}
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
               {isSignup && (
@@ -283,13 +230,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="auth-full-name"
                       type="text"
                       autoComplete="name"
-                      required
                       maxLength={80}
                       value={fullName}
-                      onChange={(e) => {
-                        setFullName(e.target.value);
-                        if (error) setError(null);
-                      }}
+                      onChange={(e) => setFullName(e.target.value)}
                       placeholder="e.g. Ananya Rao"
                       className="w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] py-2.5 pl-10 pr-3.5 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
                     />
@@ -310,13 +253,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     id="auth-email"
                     type="email"
                     autoComplete="email"
-                    required
                     maxLength={160}
                     value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (error) setError(null);
-                    }}
+                    onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
                     className="w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] py-2.5 pl-10 pr-3.5 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
                   />
@@ -359,14 +298,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     id="auth-password"
                     type={showPassword ? "text" : "password"}
                     autoComplete={isSignup ? "new-password" : "current-password"}
-                    required
                     maxLength={128}
                     value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (error) setError(null);
-                    }}
-                    placeholder={isSignup ? "Minimum 8 characters" : "Enter your password"}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={isSignup ? "Enter a password" : "Enter your password"}
                     className="w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] py-2.5 pl-10 pr-10 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
                   />
                   <button
@@ -378,20 +313,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
-                {isSignup && (
-                  <p
-                    className={`mt-1.5 flex items-center gap-1.5 text-[11px] font-medium ${
-                      passwordLongEnough ? "text-[#3B5914]" : "text-[#636D5C]"
-                    }`}
-                  >
-                    <CheckCircle2
-                      className={`h-3 w-3 ${
-                        passwordLongEnough ? "text-[#4F6F1F]" : "text-[#A7B39C]"
-                      }`}
-                    />
-                    <span>At least 8 characters</span>
-                  </p>
-                )}
               </div>
 
               {isSignup && (
@@ -408,13 +329,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="auth-confirm-password"
                       type={showConfirmPassword ? "text" : "password"}
                       autoComplete="new-password"
-                      required
                       maxLength={128}
                       value={confirmPassword}
-                      onChange={(e) => {
-                        setConfirmPassword(e.target.value);
-                        if (error) setError(null);
-                      }}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter your password"
                       className="w-full rounded-xl border border-[#CDDAB9] bg-[#FAFDF7] py-2.5 pl-10 pr-10 text-sm text-[#111312] placeholder-[#7A8472] transition-colors focus:border-[#4F6F1F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#4F6F1F]/15"
                     />
@@ -436,31 +353,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 </div>
               )}
 
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs leading-relaxed text-rose-900"
-                >
-                  {error}
-                </div>
-              )}
-
               <button
                 type="submit"
-                disabled={submitting}
-                className="btn-olive mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white transition-all disabled:cursor-not-allowed cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6F1F]"
+                className="btn-olive mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold text-white transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4F6F1F]"
               >
-                {submitting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>{isSignup ? "Creating Account..." : "Logging In..."}</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{isSignup ? "Create Account" : "Log In to Workspace"}</span>
-                    <ArrowRight className="h-4 w-4" />
-                  </>
-                )}
+                <span>{isSignup ? "Create Account" : "Log In to Workspace"}</span>
+                <ArrowRight className="h-4 w-4" />
               </button>
             </form>
 
@@ -499,7 +397,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <ArrowLeft className="h-3 w-3" />
                 <span>Back to home</span>
               </button>
-              <span className="text-right">Passwords salted &amp; hashed</span>
+              <span className="text-right">No verification required</span>
             </div>
           </div>
         </div>

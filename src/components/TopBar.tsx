@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { LogOut, Menu, X } from "lucide-react";
 import type { AuthUser } from "../types/analysis";
 
-export type AppView = "landing" | "progress" | "dashboard" | "login" | "signup";
+export type AppView = "landing" | "intake" | "progress" | "dashboard" | "login" | "signup";
 
 interface TopBarProps {
   currentView: AppView;
@@ -113,7 +113,7 @@ export const TopBar: React.FC<TopBarProps> = ({
               </a>
             </React.Fragment>
           ))}
-          {currentUser && hasActiveStartup && (
+          {hasActiveStartup && (
             <>
               <span aria-hidden="true" className="mx-4 h-3.5 w-px bg-[#DCE5D1] shrink-0" />
               <button
@@ -210,7 +210,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <p className="truncate text-xs font-semibold text-[#111312]">
                     {currentUser.fullName}
                   </p>
-                  <p className="truncate text-[11px] text-[#5A6353]">{currentUser.email}</p>
+                  {currentUser.email && (
+                    <p className="truncate text-[11px] text-[#5A6353]">{currentUser.email}</p>
+                  )}
                 </div>
               </div>
             )}
@@ -229,7 +231,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 {link.label}
               </a>
             ))}
-            {currentUser && hasActiveStartup && (
+            {hasActiveStartup && (
               <button
                 type="button"
                 onClick={() => {

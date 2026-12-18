@@ -13,21 +13,29 @@ import {
 
 interface AgentReportsViewProps {
   agents: AgentRunRecord[];
+  lockedAgentKey?: AgentKey;
 }
 
-export const AgentReportsView: React.FC<AgentReportsViewProps> = ({ agents }) => {
-  const [selectedKey, setSelectedKey] = useState<AgentKey>("market_research");
+export const AgentReportsView: React.FC<AgentReportsViewProps> = ({
+  agents,
+  lockedAgentKey,
+}) => {
+  const [selectedKey, setSelectedKey] = useState<AgentKey>(
+    lockedAgentKey ?? "market_research"
+  );
+  const effectiveKey = lockedAgentKey ?? selectedKey;
 
-  const activeRun = agents.find((a) => a.agentKey === selectedKey);
-  const activeMeta = AGENT_METADATA.find((m) => m.key === selectedKey)!;
+  const activeRun = agents.find((a) => a.agentKey === effectiveKey);
+  const activeMeta = AGENT_METADATA.find((m) => m.key === effectiveKey)!;
 
   return (
     <div className="space-y-6">
-      {/* Agent Tabs */}
+      {/* Agent Tabs (only shown when viewing a multi-agent coordinator run) */}
+      {!lockedAgentKey && (
       <div className="flex flex-wrap gap-2 rounded-2xl border border-[#D4E2C0] bg-white p-2">
         {AGENT_METADATA.map((meta) => {
           const run = agents.find((a) => a.agentKey === meta.key);
-          const isSelected = selectedKey === meta.key;
+          const isSelected = effectiveKey === meta.key;
           return (
             <button
               key={meta.key}
@@ -55,6 +63,7 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({ agents }) =>
           );
         })}
       </div>
+      )}
 
       {/* Agent Status Header */}
       <div className="rounded-2xl border border-[#D4E2C0] bg-white p-6">
@@ -83,19 +92,19 @@ export const AgentReportsView: React.FC<AgentReportsViewProps> = ({ agents }) =>
           </div>
         ) : (
           <div className="mt-6">
-            {selectedKey === "market_research" && (
+            {effectiveKey === "market_research" && (
               <MarketAgentPanel data={activeRun.outputJson as MarketResearchOutput} />
             )}
-            {selectedKey === "customer_research" && (
+            {effectiveKey === "customer_research" && (
               <CustomerAgentPanel data={activeRun.outputJson as CustomerResearchOutput} />
             )}
-            {selectedKey === "product_operations" && (
+            {effectiveKey === "product_operations" && (
               <ProductAgentPanel data={activeRun.outputJson as ProductOperationsOutput} />
             )}
-            {selectedKey === "sales_marketing" && (
+            {effectiveKey === "sales_marketing" && (
               <SalesAgentPanel data={activeRun.outputJson as SalesMarketingOutput} />
             )}
-            {selectedKey === "financial_risk" && (
+            {effectiveKey === "financial_risk" && (
               <FinancialAgentPanel data={activeRun.outputJson as FinancialRiskOutput} />
             )}
           </div>

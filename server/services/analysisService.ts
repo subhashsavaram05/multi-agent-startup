@@ -2,24 +2,24 @@ import { randomUUID } from "node:crypto";
 import { runCoordinatorWorkflow } from "../coordinator/coordinator.ts";
 import {
   createStartupRecord,
-  deleteStartupByIdForUser,
+  deleteStartupById,
   getAgentRunsByStartupId,
   getFinalReportByStartupId,
-  getStartupByIdForUser,
-  listStartupsForUser,
+  getStartupById,
+  listStartups,
 } from "../database/db.ts";
 import { type AnalyzeStartupRequest } from "../schemas/startup.ts";
 
-export function startStartupAnalysis(userId: string, request: AnalyzeStartupRequest) {
+export function startStartupAnalysis(request: AnalyzeStartupRequest) {
   const startupId = randomUUID();
   const record = createStartupRecord({
     id: startupId,
-    userId,
     idea: request.idea,
     industry: request.industry ?? "",
     targetLocation: request.targetLocation ?? "",
     budget: request.budget ?? "",
     targetCustomer: request.targetCustomer ?? "",
+    selectedAgent: request.selectedAgent ?? "coordinator",
   });
 
   // Launch asynchronous multi-agent orchestration without blocking HTTP response
@@ -28,31 +28,31 @@ export function startStartupAnalysis(userId: string, request: AnalyzeStartupRequ
   return record;
 }
 
-export function getStartupDetailsForUser(startupId: string, userId: string) {
-  const startup = getStartupByIdForUser(startupId, userId);
+export function getStartupDetails(startupId: string) {
+  const startup = getStartupById(startupId);
   if (!startup) return null;
   const agents = getAgentRunsByStartupId(startupId);
   const report = getFinalReportByStartupId(startupId);
   return { startup, agents, report };
 }
 
-export function getStartupAgentsForUser(startupId: string, userId: string) {
-  const startup = getStartupByIdForUser(startupId, userId);
+export function getStartupAgents(startupId: string) {
+  const startup = getStartupById(startupId);
   if (!startup) return null;
   return getAgentRunsByStartupId(startupId);
 }
 
-export function getStartupReportForUser(startupId: string, userId: string) {
-  const startup = getStartupByIdForUser(startupId, userId);
+export function getStartupReport(startupId: string) {
+  const startup = getStartupById(startupId);
   if (!startup) return null;
   const report = getFinalReportByStartupId(startupId);
   return { startup, report };
 }
 
-export function getRecentStartupsForUser(userId: string) {
-  return listStartupsForUser(userId, 25);
+export function getRecentStartups() {
+  return listStartups(25);
 }
 
-export function removeStartupForUser(startupId: string, userId: string) {
-  return deleteStartupByIdForUser(startupId, userId);
+export function removeStartup(startupId: string) {
+  return deleteStartupById(startupId);
 }

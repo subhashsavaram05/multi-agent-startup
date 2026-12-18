@@ -10,6 +10,10 @@ export const AGENT_KEYS = [
 
 export type AgentKey = (typeof AGENT_KEYS)[number];
 
+export const AGENT_MODES = ["coordinator", ...AGENT_KEYS] as const;
+
+export type AgentMode = (typeof AGENT_MODES)[number];
+
 export const AGENT_LABELS: Record<AgentKey, string> = {
   market_research: "Market Research Agent",
   customer_research: "Customer Research Agent",
@@ -28,6 +32,7 @@ export const AnalyzeStartupRequestSchema = z.object({
   targetLocation: z.string().trim().max(120).optional().default(""),
   budget: z.string().trim().max(120).optional().default(""),
   targetCustomer: z.string().trim().max(240).optional().default(""),
+  selectedAgent: z.enum(AGENT_MODES).optional().default("coordinator"),
 });
 
 export type AnalyzeStartupRequest = z.infer<typeof AnalyzeStartupRequestSchema>;
@@ -481,6 +486,7 @@ export interface StartupRecord {
   targetLocation: string;
   budget: string;
   targetCustomer: string;
+  selectedAgent: AgentMode;
   status: "pending" | "running" | "completed" | "partial" | "failed";
   coordinatorStatus: string;
   coordinatorStage: string;

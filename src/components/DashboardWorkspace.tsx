@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ArrowLeft,
   BarChart2,
@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import {
   AGENT_METADATA,
+  type AgentKey,
   type CustomerResearchOutput,
   type FinancialRiskOutput,
   type MarketResearchOutput,
@@ -40,9 +41,23 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
   details,
   onBackHome,
 }) => {
-  const [activeTab, setActiveTab] = useState<DashboardTab>("overview");
-
   const { startup, agents, report } = details;
+  const singleAgentKey: AgentKey | null =
+    startup.selectedAgent && startup.selectedAgent !== "coordinator"
+      ? startup.selectedAgent
+      : null;
+  const singleAgentMeta = singleAgentKey
+    ? AGENT_METADATA.find((m) => m.key === singleAgentKey) ?? null
+    : null;
+
+  const [activeTab, setActiveTab] = useState<DashboardTab>(
+    singleAgentKey ? "agents" : "overview"
+  );
+
+  useEffect(() => {
+    setActiveTab(singleAgentKey ? "agents" : "overview");
+  }, [startup.id, singleAgentKey]);
+
   const market =
     (agents.find((a) => a.agentKey === "market_research")?.outputJson as MarketResearchOutput) ??
     null;
@@ -56,6 +71,7 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
     (agents.find((a) => a.agentKey === "financial_risk")?.outputJson as FinancialRiskOutput) ??
     null;
 
+  const totalAgents = singleAgentKey ? 1 : 5;
   const completedAgents = agents.filter((a) => a.status === "completed").length;
   const failedAgents = agents.filter((a) => a.status === "failed");
 
@@ -63,13 +79,24 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
     id: DashboardTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
-    { id: "report", label: "21-Section Report", icon: FileText },
-    { id: "charts", label: "Charts & Financials", icon: BarChart2 },
-    { id: "agents", label: "5 Specialist Agents", icon: Bot },
-    { id: "prototype", label: "Prototype Preview", icon: Layers },
-  ];
+  }> = singleAgentKey
+    ? [
+        {
+          id: "agents",
+          label: `${singleAgentMeta?.shortName ?? "Agent"} Report`,
+          icon: Bot,
+        },
+        ...(singleAgentKey === "product_operations" && product
+          ? [{ id: "prototype" as const, label: "Prototype Preview", icon: Layers }]
+          : []),
+      ]
+    : [
+        { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
+        { id: "report", label: "21-Section Report", icon: FileText },
+        { id: "charts", label: "Charts & Financials", icon: BarChart2 },
+        { id: "agents", label: "5 Specialist Agents", icon: Bot },
+        { id: "prototype", label: "Prototype Preview", icon: Layers },
+      ];
 
   const riskColor =
     report?.riskAssessment.overallRiskLevel === "Low"
@@ -100,7 +127,9 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
               {startup.briefJson?.startupTitle || "Startup Analysis"}
             </h1>
             <p className="mt-1 font-mono text-[11px] text-[#606A59] tabular-nums">
-              {completedAgents}/5 agents complete
+              {singleAgentMeta
+                ? `${singleAgentMeta.shortName} · Focused report`
+                : `${completedAgents}/${totalAgents} agents complete`}
             </p>
           </div>
 
@@ -164,7 +193,8 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
         {failedAgents.length > 0 && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
             <p className="font-semibold">
-              Partial Analysis Notice ({completedAgents}/5 Specialist Agents Completed)
+              Partial Analysis Notice ({completedAgents}/{totalAgents} Specialist{" "}
+              {totalAgents === 1 ? "Agent" : "Agents"} Completed)
             </p>
             <p className="mt-1 text-amber-900">
               {failedAgents.map((a) => `${a.agentName}: ${a.errorMessage || "Failed"}`).join(" · ")}.
@@ -338,7 +368,9 @@ export const DashboardWorkspace: React.FC<DashboardWorkspaceProps> = ({
           />
         )}
 
-        {activeTab === "agents" && <AgentReportsView agents={agents} />}
+        {activeTab === "agents" && (
+          <AgentReportsView agents={agents} lockedAgentKey={singleAgentKey ?? undefined} />
+        )}
 
         {activeTab === "prototype" && <PrototypePreview product={product} />}
       </main>
