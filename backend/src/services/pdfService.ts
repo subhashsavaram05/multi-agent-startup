@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import { chromium, type Browser } from "playwright";
 import { config } from "../config.ts";
 import { getStartupDetails } from "./analysisService.ts";
@@ -17,42 +16,16 @@ async function getChromiumBrowser(): Promise<Browser> {
     "--font-render-hinting=none",
   ];
 
-  // Try Playwright-managed Chromium, then system Chrome/Edge channels, then explicit Windows paths
-  const attempts: Array<() => Promise<Browser>> = [
-    () => chromium.launch({ headless: true, args: launchArgs }),
-    () => chromium.launch({ channel: "chrome", headless: true, args: launchArgs }),
-    () => chromium.launch({ channel: "msedge", headless: true, args: launchArgs }),
-  ];
-
-  const candidatePaths = [
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-  ];
-  for (const exePath of candidatePaths) {
-    if (fs.existsSync(exePath)) {
-      attempts.push(() =>
-        chromium.launch({ executablePath: exePath, headless: true, args: launchArgs })
-      );
-    }
+  try {
+    sharedBrowser = await chromium.launch({ headless: true, args: launchArgs });
+    return sharedBrowser;
+  } catch (err) {
+    throw new Error(
+      `Unable to launch Chromium for PDF export: ${
+        err instanceof Error ? err.message : String(err)
+      }`
+    );
   }
-
-  let lastErr: unknown = null;
-  for (const attempt of attempts) {
-    try {
-      sharedBrowser = await attempt();
-      return sharedBrowser;
-    } catch (err) {
-      lastErr = err;
-    }
-  }
-
-  throw new Error(
-    `Unable to launch Chromium for PDF export: ${
-      lastErr instanceof Error ? lastErr.message : String(lastErr)
-    }`
-  );
 }
 
 function escapeHtml(text: string): string {
