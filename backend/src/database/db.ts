@@ -35,8 +35,82 @@ pool.on("error", (err) => {
   console.error("[PG Pool] Unexpected idle client error:", err.message);
 });
 
+const TRANSIENT_PG_CODES = new Set([
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EPIPE",
+  "57P01",
+  "57P02",
+  "57P03",
+]);
+
+function isTransientDbError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string };
+  if (e.code && TRANSIENT_PG_CODES.has(e.code)) return true;
+  const msg = (e.message || "").toLowerCase();
+  return (
+    msg.includes("getaddrinfo") ||
+    msg.includes("connection terminated") ||
+    msg.includes("connection reset") ||
+    msg.includes("timeout expired")
+  );
+}
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function dbQuery<R extends pg.QueryResultRow = pg.QueryResultRow>(
+  text: string,
+  params?: unknown[]
+): Promise<pg.QueryResult<R>> {
+  const maxAttempts = 4;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      return await pool.query<R>(text, params);
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientDbError(err) || attempt === maxAttempts - 1) {
+        throw err;
+      }
+      const delayMs = 300 * Math.pow(2, attempt);
+      console.warn(
+        `[PG Retry] Transient DB error (${(err as { code?: string }).code || "network"}), retrying in ${delayMs}ms (${attempt + 1}/${maxAttempts - 1})...`
+      );
+      await sleep(delayMs);
+    }
+  }
+  throw lastErr;
+}
+
+async function dbConnect(): Promise<pg.PoolClient> {
+  const maxAttempts = 4;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      return await pool.connect();
+    } catch (err) {
+      lastErr = err;
+      if (!isTransientDbError(err) || attempt === maxAttempts - 1) {
+        throw err;
+      }
+      const delayMs = 300 * Math.pow(2, attempt);
+      console.warn(
+        `[PG Retry] Transient DB connect error (${(err as { code?: string }).code || "network"}), retrying in ${delayMs}ms (${attempt + 1}/${maxAttempts - 1})...`
+      );
+      await sleep(delayMs);
+    }
+  }
+  throw lastErr;
+}
+
 export async function initDatabase(): Promise<void> {
-  await pool.query(`
+  await dbQuery(`
     CREATE TABLE IF NOT EXISTS startups (
       id TEXT PRIMARY KEY,
       idea TEXT NOT NULL,
@@ -170,7 +244,7 @@ export async function createStartupRecord(input: {
   selectedAgent: AgentMode;
 }): Promise<StartupRecord> {
   const now = new Date().toISOString();
-  const client = await pool.connect();
+  const client = await dbConnect();
   try {
     await client.query("BEGIN");
     await client.query(
@@ -218,14 +292,14 @@ export async function createStartupRecord(input: {
 }
 
 export async function getStartupById(startupId: string): Promise<StartupRecord | null> {
-  const { rows } = await pool.query(`SELECT * FROM startups WHERE id = $1`, [startupId]);
+  const { rows } = await dbQuery(`SELECT * FROM startups WHERE id = $1`, [startupId]);
   return rows[0] ? mapStartupRow(rows[0]) : null;
 }
 
 export async function listStartups(
   limit = 20
 ): Promise<Array<StartupRecord & { validationScore: number | null }>> {
-  const { rows } = await pool.query(
+  const { rows } = await dbQuery(
     `SELECT s.*, r.validation_score
      FROM startups s
      LEFT JOIN final_reports r ON r.startup_id = s.id
@@ -266,7 +340,7 @@ export async function updateStartupState(
   if (!existing) return;
 
   const now = new Date().toISOString();
-  await pool.query(
+  await dbQuery(
     `UPDATE startups
      SET idea = $1,
          industry = $2,
@@ -310,7 +384,7 @@ export async function updateStartupState(
 }
 
 export async function ensureAgentRunRow(startupId: string, agentKey: AgentKey): Promise<void> {
-  await pool.query(
+  await dbQuery(
     `INSERT INTO agent_runs (id, startup_id, agent_key, agent_name, status, attempt_count)
      VALUES ($1, $2, $3, $4, 'pending', 0)
      ON CONFLICT (startup_id, agent_key) DO NOTHING`,
@@ -331,14 +405,14 @@ export async function updateAgentRun(
     completedAt?: string | null;
   }
 ): Promise<void> {
-  const { rows } = await pool.query(
+  const { rows } = await dbQuery(
     `SELECT * FROM agent_runs WHERE startup_id = $1 AND agent_key = $2`,
     [startupId, agentKey]
   );
   const current = rows[0] as Record<string, unknown> | undefined;
   if (!current) return;
 
-  await pool.query(
+  await dbQuery(
     `UPDATE agent_runs
      SET status = $1,
          attempt_count = $2,
@@ -373,7 +447,7 @@ export async function updateAgentRun(
 }
 
 export async function getAgentRunsByStartupId(startupId: string): Promise<AgentRunRecord[]> {
-  const { rows } = await pool.query(`SELECT * FROM agent_runs WHERE startup_id = $1`, [startupId]);
+  const { rows } = await dbQuery(`SELECT * FROM agent_runs WHERE startup_id = $1`, [startupId]);
 
   const orderMap = new Map<AgentKey, number>(AGENT_KEYS.map((k, idx) => [k, idx]));
   return rows
@@ -387,7 +461,7 @@ export async function saveFinalReport(
   markdownReport?: string | null
 ): Promise<void> {
   const now = new Date().toISOString();
-  await pool.query(
+  await dbQuery(
     `INSERT INTO final_reports (startup_id, report_json, markdown_report, validation_score, created_at)
      VALUES ($1, $2, $3, $4, $5)
      ON CONFLICT(startup_id) DO UPDATE SET
@@ -408,7 +482,7 @@ export async function saveFinalReport(
 export async function getFinalReportByStartupId(
   startupId: string
 ): Promise<CoordinatorReport | null> {
-  const { rows } = await pool.query(
+  const { rows } = await dbQuery(
     `SELECT report_json FROM final_reports WHERE startup_id = $1`,
     [startupId]
   );
@@ -420,7 +494,7 @@ export async function getFinalReportByStartupId(
 export async function getFinalReportMarkdownByStartupId(
   startupId: string
 ): Promise<string | null> {
-  const { rows } = await pool.query(
+  const { rows } = await dbQuery(
     `SELECT markdown_report FROM final_reports WHERE startup_id = $1`,
     [startupId]
   );
@@ -441,7 +515,7 @@ export async function saveStartupVersion(input: {
 }): Promise<void> {
   const now = new Date().toISOString();
   const score = input.report ? input.report.startupValidationScore.overallScore : null;
-  await pool.query(
+  await dbQuery(
     `INSERT INTO startup_versions (
       id, startup_id, version_number, change_summary,
       changed_fields_json, affected_agents_json, preserved_agents_json,
@@ -476,7 +550,7 @@ export async function saveStartupVersion(input: {
 }
 
 export async function listStartupVersions(startupId: string): Promise<StartupVersionSummary[]> {
-  const { rows } = await pool.query(
+  const { rows } = await dbQuery(
     `SELECT version_number, change_summary, changed_fields_json, affected_agents_json,
             preserved_agents_json, validation_score, created_at
      FROM startup_versions
@@ -503,7 +577,7 @@ export async function getStartupVersionSnapshot(
   startupId: string,
   versionNumber: number
 ): Promise<StartupVersionSnapshot | null> {
-  const { rows } = await pool.query(
+  const { rows } = await dbQuery(
     `SELECT * FROM startup_versions WHERE startup_id = $1 AND version_number = $2`,
     [startupId, versionNumber]
   );
@@ -533,6 +607,6 @@ export async function getStartupVersionSnapshot(
 }
 
 export async function deleteStartupById(startupId: string): Promise<boolean> {
-  const result = await pool.query(`DELETE FROM startups WHERE id = $1`, [startupId]);
+  const result = await dbQuery(`DELETE FROM startups WHERE id = $1`, [startupId]);
   return (result.rowCount ?? 0) > 0;
 }

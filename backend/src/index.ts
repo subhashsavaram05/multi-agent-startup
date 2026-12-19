@@ -59,7 +59,22 @@ async function createServer() {
       handler(req, res).catch((err) => {
         console.error("Unhandled route error:", err);
         if (!res.headersSent) {
-          res.status(500).json({ error: "Internal server error." });
+          const code = (err as { code?: string } | null)?.code;
+          const isDbNetworkErr =
+            code === "ENOTFOUND" ||
+            code === "EAI_AGAIN" ||
+            code === "ECONNRESET" ||
+            code === "ETIMEDOUT" ||
+            code === "ECONNREFUSED";
+          if (isDbNetworkErr) {
+            res.status(503).json({
+              error:
+                "Database temporarily unreachable due to a network/DNS error. Please check your connection (or use the Supabase IPv4 Session Pooler URI) and retry.",
+            });
+            return;
+          }
+          const detail = err instanceof Error ? err.message : "Internal server error.";
+          res.status(500).json({ error: detail });
         }
       });
     };
